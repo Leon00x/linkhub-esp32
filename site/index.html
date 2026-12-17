@@ -54,13 +54,14 @@
           <ol class="steps">
             <li>用可传数据的 USB 线连接设备，在支持 Web Serial 的桌面浏览器（如 Chrome）打开本页。</li>
             <li>确认接受清空设备，点击「网页刷机」，选择对应的 ESP32-C3 串口。</li>
-            <li>在弹窗中点击安装，等待完成后重启，不要中途拔线。</li>
+            <li>在弹窗中点击安装，等待完成后重启，不要中途拔线。登录后立即修改初始密码，只在可信、隔离的局域网使用。</li>
           </ol>
         </div>
         <div class="install-panel">
-          <p class="panel-label">网页刷机 · USB</p>
+          <p class="panel-label">网页刷机 · USB · RC 预发布</p>
           <h3>仅用于首次安装</h3>
           <p class="warning"><strong>首次安装会清除原有数据。</strong> 已有设备想保留短信和设置，请用下方 USB 命令行更新。</p>
+          <p class="small"><strong>实验性初装：</strong>固件构建和网页交互已离线验证；空白板没有做过真机网页刷写测试。只给上述匹配型号的空白板尝试。</p>
           <p id="installStatus" class="status" role="status">正在检查浏览器及本地固件…</p>
           <fieldset id="installGate" disabled>
             <label class="consent"><input type="checkbox" id="installConsent" /> <span>我确认硬件匹配，并接受此设备的数据被清除。</span></label>
@@ -72,6 +73,7 @@
           </fieldset>
           <noscript><p class="status">浏览器安装需要 JavaScript。也可使用下方 USB 命令行方式。</p></noscript>
           <p class="small install-foot">网页不会自动连接设备。<a href="#update">使用 USB 命令行</a> <a id="downloadBundle" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download>下载固件包</a></p>
+          <p class="small"><a href="https://github.com/Leon00x/linkhub-esp32/releases/tag/v1.0.0-rc.1">RC 发布说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip">空白板安装包</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码与重建说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a></p>
         </div>
       </section>
       <section id="update" aria-labelledby="update-title">
@@ -80,6 +82,7 @@
         <div class="update-grid">
           <article id="source-build">
             <h3>从源码构建并更新</h3>
+            <p class="small">也可下载 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip">RC 保留数据更新包</a>。发布页同时提供<a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码</a>和 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a>。</p>
             <p>下载<a href="https://github.com/Leon00x/linkhub-esp32">项目源码</a>，安装 <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a>。连上设备，在源码根目录运行：</p>
             <pre><code>PORT=/dev/cu.usbmodemXXXX
 pio run -e makergo_esp32c3_supermini -t upload --upload-port "$PORT"
@@ -94,6 +97,6 @@ pio run -e makergo_esp32c3_supermini -t uploadfs --upload-port "$PORT"</code></p
       </section>
     </div>
   </main>
-  <footer><div class="wrap footer"><span>LinkHub · ESP32-C3 短信网关</span><span>网页刷机仅在匹配固件可用时启用。</span></div></footer>
+  <footer><div class="wrap footer"><span>LinkHub · ESP32-C3 短信网关</span><span>LinkHub v1.0.0-rc.1 · 预发布，空白板网页初装尚未真机验证。</span></div></footer>
 </body>
 </html>

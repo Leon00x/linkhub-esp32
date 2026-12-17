@@ -10,6 +10,8 @@ LinkHub 是 ESP32-C3 + ML307C 的局域网短信网关。支持在浏览器收�
 
 截图均为合成示例，号码已掩码。
 
+**v1.0.0-rc.1 预发布**：[空白板安装包](https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip) · [保留数据更新包](https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip) · [对应源码与重建说明](https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip) · [SHA-256](https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS)。首次空白板网页刷写未做过真机验证。
+
 ## 网页刷机
 
 仅用于 **ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板**的首次安装。**会清除设备原有数据**；已有设备要保留短信和设置，请用下面的 USB 命令行。
