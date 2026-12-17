@@ -58,11 +58,10 @@ nav a:hover, .quiet:hover, .footer a:hover { color: var(--accent); text-decorati
 .section { padding-block: 80px; }
 h2 { margin: 8px 0 16px; font-size: 2.25rem; line-height: 2.5rem; letter-spacing: -.035em; }
 h3 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -.025em; }
-.section-feature { display: grid; grid-template-columns: minmax(0, .62fr) minmax(0, 1fr); gap: 40px; align-items: center; }
-.feature-list { color: var(--muted); }
-.feature-list > div { padding: 12px 0; border-top: 1px solid var(--line); }
-.feature-list dt { font-weight: 700; color: var(--ink); margin-bottom: 4px; }
-.feature-list dd { font-size: .875rem; line-height: 1.25rem; }
+.feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; color: var(--muted); }
+.feature-list > div { padding-top: 16px; border-top: 1px solid var(--line); }
+.feature-list h3 { color: var(--ink); font-size: 1.125rem; line-height: 1.5rem; margin-bottom: 4px; }
+.feature-list p { font-size: .9375rem; line-height: 1.5rem; }
 .sms-preview { box-shadow: 0 16px 40px #20242a0d; }
 .install-band { border-top: 1px solid var(--line); }
 .section-heading { max-width: 43rem; margin-bottom: 24px; }
@@ -95,7 +94,7 @@ footer { border-top: 1px solid var(--line); }
   .hero-inner { padding-block: 64px 48px; }
   .hero h1 { font-size: 3.75rem; line-height: 1.15; }
   .section { padding-block: 64px; }
-  .section-feature { grid-template-columns: 1fr; gap: 24px; }
+
   .install-methods { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -111,6 +110,7 @@ footer { border-top: 1px solid var(--line); }
   h2 { font-size: 1.875rem; line-height: 2.25rem; }
   .method { padding: 16px; }
   .frame-top { padding-inline: 12px; }
+  .feature-list { grid-template-columns: 1fr; gap: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
@@ -131,7 +131,8 @@ footer { border-top: 1px solid var(--line); }
 .serial-placeholder { margin-top: 12px; }
 #installerHost:not([hidden]) + .serial-placeholder { display: none; }
 .warning a { color: inherit; }
-.project-preview { padding-bottom: 0; }
+.section.feature-section { padding-bottom: 0; }
+.project-preview .sms-preview { margin-top: 24px; }
 .project-preview .hero-preview { max-width: none; margin: 0; }
 .cli-method { max-width: 54rem; }
 .cli-method .small + .small { margin-top: 8px; }
