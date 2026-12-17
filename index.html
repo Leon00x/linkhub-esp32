@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN" data-firmware-release="disabled">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="LinkHub 是运行在 ESP32-C3 和 ML307C 上的局域网短信网关，提供浏览器控制台、通知转发和 Agent HTTP API。" />
+  <meta name="color-scheme" content="light" />
+  <title>LinkHub · 局域网短信网关</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="module" src="./install.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="top">
+    <div class="wrap nav">
+      <a class="brand" href="./" aria-label="LinkHub 首页"><span class="brand-mark" aria-hidden="true">◉</span> LinkHub</a>
+      <nav aria-label="主导航">
+        <a href="#features">功能</a><a href="#install">USB 安装</a><a href="#update">已有设备</a><a href="https://github.com/Leon00x/linkhub-esp32">源码</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span></span> ESP32-C3 × ML307C</p>
+          <h1 id="hero-title">局域网短信网关</h1>
+          <p class="lede">把 SIM 卡的短信放进一台由你管理的小设备。用浏览器收发和查阅，按需推送到 Bark，或交给有权限的 Agent 处理。</p>
+          <div class="actions"><a class="button primary" href="#install">查看 USB 安装</a><a class="quiet" href="#preview">看控制台</a></div>
+        </div>
+        <figure class="hero-preview" id="preview">
+          <div class="preview-bar"><span class="signal" aria-hidden="true"></span><span>设备概览</span><span class="preview-badge">示例数据</span></div>
+          <img src="./images/overview.png" width="2560" height="1440" alt="LinkHub 设备概览，显示示例内网地址、移动网络、短信记录和运行时长。" fetchpriority="high" />
+        </figure>
+      </section>
+      <section id="features" aria-labelledby="features-title">
+        <p class="eyebrow">功能</p>
+        <h2 id="features-title">你能用它做什么</h2>
+        <div class="features">
+          <article><span class="feature-label">01 / 短信</span><h3>在浏览器收发短信</h3><p>本地查询收发记录，查看时间来源。短信与日志存放在独立数据分区。</p></article>
+          <article><span class="feature-label">02 / 推送</span><h3>通知发给你指定的设备</h3><p>每个 Bark 通道可用自己的密钥；保存后只测试指定通道，不发送真实短信内容。</p></article>
+          <article><span class="feature-label">03 / 接口</span><h3>让 Agent 调用 HTTP API</h3><p>用独立的 Bearer Key 按权限授权。设备提供 Skill 说明，不需要安装额外脚本。</p></article>
+        </div>
+        <figure class="sms-preview">
+          <img src="./images/sms.png" width="2560" height="1440" alt="LinkHub 短信页，含发送表单、掩码号码和三条合成的示例记录。" loading="lazy" />
+          <figcaption>短信控制台 · 示例内容，号码已掩码</figcaption>
+        </figure>
+      </section>
+      <section id="install" class="install" aria-labelledby="install-title">
+        <div class="install-intro">
+          <p class="eyebrow">初次安装 · USB</p>
+          <h2 id="install-title">将 LinkHub 装到空白板</h2>
+          <p>针对 <strong>ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板</strong>。通用 ESP32-C3 板不能仅凭芯片名称判断适配，请核对 USB、电源与 UART 接线。</p>
+          <ol class="steps">
+            <li>用可传数据的 USB 线连接设备。优先使用桌面 Chrome 或其他支持 Web Serial 的浏览器，通过安全连接打开本页。</li>
+            <li>确认是空白板，或已经备份并明确同意清空，再选择与该设备对应的串口。</li>
+            <li>安装后重启设备，按项目说明完成配网，立即修改初始管理员密码。控制台只在可信局域网使用，不要映射到公网。</li>
+          </ol>
+        </div>
+        <div class="install-panel">
+          <p class="panel-label">浏览器刷写</p>
+          <h3>仅用于首次安装</h3>
+          <p class="warning"><strong>会擦除或覆盖原有数据。</strong> 不要用这个入口升级正在使用的 LinkHub。短信、日志、Wi-Fi、管理员和通知设置可能丢失。</p>
+          <p id="installStatus" class="status" role="status">浏览器初装固件尚未公开。</p>
+          <fieldset id="installGate" disabled>
+            <label class="consent"><input type="checkbox" id="installConsent" /> <span>我确认硬件匹配，并接受此设备的数据被清除。</span></label>
+            <div id="installerHost" hidden>
+              <esp-web-install-button id="serialInstaller" manifest="./firmware/manifest.json">
+                <button class="button primary" id="serialButton" slot="activate" type="button" disabled>选择 USB 串口并安装</button>
+              </esp-web-install-button>
+            </div>
+          </fieldset>
+          <noscript><p class="status">浏览器安装需要 JavaScript。也可使用下方 USB 命令行方式。</p></noscript>
+          <p class="small install-foot">由 <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> 提供串口安装。网页不会自动连接设备。<a href="#source-build">从源码构建</a> <a id="downloadBundle" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download>下载固件包</a></p>
+        </div>
+      </section>
+      <section id="update" aria-labelledby="update-title">
+        <p class="eyebrow">已有设备 · 保留数据</p>
+        <h2 id="update-title">升级走验证分区的 USB 流程</h2>
+        <div class="update-grid">
+          <article>
+            <h3>单应用布局</h3>
+            <p>在项目根目录使用 PlatformIO，先找到正确串口并备份。以下两条命令各自验证分区表，只更新应用或 Web；不要跳过检查或整片擦除。</p>
+            <pre><code>PORT=/dev/cu.usbmodemXXXX
+pio run -e makergo_esp32c3_supermini -t upload --upload-port "$PORT"
+pio run -e makergo_esp32c3_supermini -t uploadfs --upload-port "$PORT"</code></pre>
+            <p class="small">将 <code>PORT</code> 改为实际设备端口；Windows 可在命令中直接传 <code>COM3</code> 等端口。</p>
+            <details id="source-build">
+              <summary>从源码构建（不写入设备）</summary>
+              <p>下载项目源码并安装 <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a>，在源码根目录运行：</p>
+              <pre><code>pio run -e makergo_esp32c3_supermini
+pio run -e makergo_esp32c3_supermini -t buildfs</code></pre>
+              <p class="small">构建生成应用与 Web 镜像，不会刷机。仅已确认采用新单应用布局的设备，才使用上方保数据命令；空白板和旧分区请先核对源码说明，不要跳过分区检查。</p>
+            </details>
+          </article>
+          <article class="faq">
+            <details open><summary>旧的双槽版本怎么处理？</summary><p>先完整备份，再按源码 README 的说明离线迁移和验证。它可能把网页和短信放在同一分区，不能直接写入新 Web 镜像。</p></details>
+            <details><summary>找不到串口怎么办？</summary><p>换一根确认能传数据的线，直接连电脑，关闭正在占用串口的监视器。若板上有 USB 转串口桥，按芯片型号从厂商安装驱动；原生 USB Serial/JTAG 与转串口桥不要混用驱动。</p></details>
+            <details><summary>板子无法进入下载模式？</summary><p>按住板子的 BOOT 进入下载模式，按一下 RESET 后松开 BOOT，再重新选择串口；具体顺序以板卡说明为准。</p></details>
+            <details><summary>配网和短信有什么限制？</summary><p>设备管理和 Agent API 使用明文 HTTP，仅用于可信网络。LTE 注册不等于短信成功送达；不保证不同 SIM 或漫游组合的投递，也不提供来电提醒。</p></details>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer><div class="wrap footer"><span>LinkHub · ESP32-C3 短信网关</span><span>浏览器初装仅在审核后的固件发布时开放。首次空白板刷写未做真机验证。</span></div></footer>
+</body>
+</html>
