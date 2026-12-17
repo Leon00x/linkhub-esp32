@@ -79,7 +79,7 @@ const parts = [
   };
   try{
     const desktop=await open();
-    await desktop.page.getByText(/本地 ESP32-C3 固件可用/).waitFor();
+    await desktop.page.getByText(/ESP32-C3 安装固件可用/).waitFor();
     assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
     assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls||0),0);
     assert.deepEqual(desktop.seen,["manifest"]);
@@ -93,7 +93,7 @@ const parts = [
     assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
     assert.deepEqual(desktop.unexpected,[]);
     const source=await open({sourceOnly:true});
-    await source.page.getByText(/经审核的浏览器初装固件尚未发布/).waitFor();
+    await source.page.getByText(/本站尚未提供安装固件/).waitFor();
     assert.equal(await source.page.locator("#installConsent").isDisabled(),true);
     assert.equal(await source.page.locator("#downloadBundle").isVisible(),false);
     assert.deepEqual(source.seen,["manifest"]);

@@ -78,7 +78,7 @@ async function fileExists(url) {
 
 async function initialize() {
   if (document.documentElement.dataset.firmwareRelease === "disabled") {
-    announce("经审核的浏览器初装固件尚未发布；目前可从源码构建，并通过 USB 命令行安装。", "unavailable");
+    announce("网页刷机暂不可用：本站尚未提供安装固件。已有设备可用下方 USB 命令行更新。", "unavailable");
     return;
   }
   if (isServed) {
@@ -95,7 +95,7 @@ async function initialize() {
   try {
     const response = await readForWebsite(manifestUrl);
     if (response.status === 404) {
-      announce("经审核的浏览器初装固件尚未发布；目前可从源码构建，并通过 USB 命令行安装。", "unavailable");
+      announce("网页刷机暂不可用：本站尚未提供安装固件。已有设备可用下方 USB 命令行更新。", "unavailable");
       return;
     }
     if (!response.ok) throw Error("manifest unavailable");
@@ -107,7 +107,7 @@ async function initialize() {
     installer.setAttribute("manifest", manifestUrl.href);
     ready = true;
     gate.disabled = false;
-    announce("本地 ESP32-C3 固件可用 · " + version + "。请先确认仅用于空白板。", "ready");
+    announce("ESP32-C3 安装固件可用 · " + version + "。请先确认同意清空设备。", "ready");
   } catch {
     announce("未找到完整且匹配的本地初装固件。不会打开串口，请使用完整评审包或 USB 命令行方式。", "error");
   }
@@ -119,7 +119,7 @@ consent.addEventListener("change", async () => {
   host.hidden = true;
   if (!ready) return;
   if (!consent.checked) {
-    announce("本地 ESP32-C3 固件可用 · " + version + "。请先确认仅用于空白板。", "ready");
+    announce("ESP32-C3 安装固件可用 · " + version + "。请先确认同意清空设备。", "ready");
     return;
   }
   announce("正在加载浏览器安装组件，不会打开串口。", "loading");
@@ -135,7 +135,7 @@ consent.addEventListener("change", async () => {
     if (!consent.checked) return;
     button.disabled = false;
     host.hidden = false;
-    announce("准备就绪。点击下方按钮才会打开浏览器设备选择器。", "ready");
+    announce("准备就绪。点击「网页刷机」选择设备串口。", "ready");
   } catch {
     consent.checked = false;
     announce("无法加载浏览器安装组件，请检查网络后再试，或使用 USB 命令行方式。", "error");
