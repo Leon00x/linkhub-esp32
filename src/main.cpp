@@ -1,0 +1,262 @@
+#include <Arduino.h>
+#include <WiFi.h>
+#include "storage/filesystems.h"
+#include <ESPAsyncWebServer.h>
+#include <esp_task_wdt.h>
+
+#include "wifi/wifi_manager.h"
+#include "logger/logger.h"
+#include "config/config.h"
+#include "sim/sim.h"
+#include "sim/at_bridge.h"
+#include "call/call.h"
+#include "time/time_sync.h"
+#include "sms/sms.h"
+#include "sms/sms_store.h"
+#include "sms/phone_utils.h"
+#include "auth/api_key_store.h"
+#include "push/push.h"
+#include "push/push_retry.h"
+#include "push/push_queue.h"
+#include "http/http_server.h"
+#include "ota/ota_manager.h"
+#include "coredump/coredump.h"
+#include <time.h>
+
+// Serial port mapping
+#define TXD 3
+#define RXD 4
+#define MODEM_EN_PIN 5
+
+AsyncWebServer server(80);
+
+// 记录 SIM 信息是否已抓取（在 loop 中 SIM_READY 后执行一次）
+static bool s_simInfoFetched = false;
+
+// 开机推送崩溃快照（在安排推送时捕获，防止 RTC 被后续更新覆写）
+static bool   s_cachedHasCrash      = false;
+static time_t s_cachedCrashTime     = 0;
+static String s_cachedCrashVersion  = "";
+
+// 开机推送：检测到 WiFi 初始化完成后延迟 BOOT_PUSH_DELAY_MS 触发
+static bool          s_bootPushPending    = false;
+static unsigned long s_bootPushAfterMs   = 0;
+static bool          s_wifiInitWasSeen   = false;  // 已观测到初始化完成，防止重复触发
+
+// WiFi 初始化完成（STA 连上或进入 AP 模式）后，等待此时长再发送开机推送通知
+constexpr unsigned long BOOT_PUSH_DELAY_MS = 3000;
+
+// ---------- helpers ----------
+
+static void blinkShort(unsigned long gap = 500) {
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(50);
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(gap);
+}
+
+static void delayWithWdt(unsigned long ms) {
+  unsigned long elapsed = 0;
+  while (elapsed < ms) {
+    unsigned long step = min((unsigned long)500, ms - elapsed);
+    delay(step);
+    esp_task_wdt_reset();
+    elapsed += step;
+  }
+}
+
+static void modemPowerCycle() {
+  pinMode(MODEM_EN_PIN, OUTPUT);
+  LOG("MAIN", "EN 拉低：关闭模组");
+  digitalWrite(MODEM_EN_PIN, LOW);
+  delayWithWdt(1200);
+  LOG("MAIN", "EN 拉高：开启模组");
+  digitalWrite(MODEM_EN_PIN, HIGH);
+  // 这里只做最小稳定延时，不再盲等固定时长：
+  // 拉高之后到 Sim::ensureFreshModemSession() 之间没有任何代码访问 Serial1
+  // （WiFi / NTP / LittleFS / HTTP 初始化都不碰模组），模组可以在那段时间里
+  // 并行启动；真正的「等 AT 就绪」由 ensureFreshModemSession 轮询完成。
+  delayWithWdt(500);
+}
+
+// ---------- Arduino entry points ----------
+
+void setup() {
+  // 立即喂狗：框架初始化可能已消耗部分 TWDT 窗口
+  esp_task_wdt_reset();
+
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);
+
+  Serial.begin(115200);
+  delayWithWdt(1500);  // 替换裸 delay：此时尚未有任何输出，必须喂狗
+
+  // RX 缓冲需容纳最长的一整行响应：AT+CSIM 透传完整 APDU 时
+  // "+CSIM: 516,\"<516 hex>\"" 约 530 字节，再加后续的 "OK"。
+  // 原值 500 会在 reader task 稍有延迟时溢出丢字节。
+  Serial1.setRxBufferSize(2048);
+  Serial1.begin(115200, SERIAL_8N1, RXD, TXD);
+
+  // Modem cold start
+  while (Serial1.available()) Serial1.read();
+  modemPowerCycle();
+  while (Serial1.available()) Serial1.read();
+
+  // 时区初始化（须在 NTP/SIM 时间同步前调用）
+  TimeSync::init();
+
+  Sms::initConcatBuffer();
+  ConfigStore::load();
+  Coredump::init();  // 断电重启时从 NVS 恢复崩溃时间估算
+  ConfigStore::loadReboot(rebootSchedule);
+  esp_task_wdt_reset();
+
+  // WiFi
+  // 必须排在 Sim::init() 之前：SIM 初始化（CPIN/CFUN/CNUM/模组配置）是同步阻塞的，
+  // 放在前面会把拿到 IP 的时间整段推后。SIM 的网络注册等待已改为非阻塞状态机
+  // （见 Sim::tick），所以这里换序后开机到拿到 IP 只剩模组上电 + WiFi 自身耗时。
+  WifiManager::setReconnectCallback([]{ TimeSync::syncNTP(); });
+  WifiManager::init();
+  esp_task_wdt_reset();
+
+  // 时间同步：STA 模式下优先使用 NTP；AP 模式下等 SIM 就绪后从 NITZ 同步
+  if (WifiManager::mode() == WIFI_MODE_STA_CONNECTED) {
+    TimeSync::syncNTP();
+    if (TimeSync::isSynced()) {
+      LOG("MAIN", "NTP时间同步成功，UTC: %ld", (long)time(nullptr));
+    } else {
+      LOG("MAIN", "NTP时间同步失败，将在SIM就绪后通过NITZ同步");
+    }
+  } else {
+    LOG("MAIN", "AP模式，跳过NTP同步。请访问 %s 配置WiFi", WifiManager::deviceUrl().c_str());
+  }
+
+  // Static web assets and persistent user records use separate partitions.
+  esp_task_wdt_reset();
+  Storage::mount();
+  LOG("MAIN", "Web 文件系统: %s", Storage::webReady() ? "已挂载" : "挂载失败");
+  if (!Storage::userReady()) {
+    LOG("MAIN", "持久存储挂载失败，未格式化；短信和日志暂不可写入");
+  } else {
+    // 不写入文件的模块（仍输出到串口和内存缓冲）；如需全量记录传 nullptr。
+    // 可用模块名：Push / PushQ / Retry / SMS / SIM / Call / WiFi / HTTP / OTA / BLE / Time / Cfg
+    static const char* kLogFileSkip[] = { nullptr };
+    Logger::init(kLogFileSkip);
+    Logger::setStorageEnabled(config.logFileEnabled);
+  }
+  SmsStore::init();
+  ApiKeyStore::init();
+  esp_task_wdt_reset();
+
+  HttpServer::setup(server);
+
+  Call::init();
+  PushRetry::init();
+  PushQueue::init();
+
+  // SIM 放在最后：此时 WiFi 已连上、HTTP 已可访问、Logger 已就绪（SIM 日志能落盘），
+  // 且模组从 EN 拉高到这里已有十几秒并行启动时间。
+  // 说明：HTTP 已先启动，若此刻有人访问网页的 AT 工具，SimDispatcher 队列尚未建立，
+  // sendCommand() 会立即返回 false（提示无响应），不会访问 Serial1，无冲突风险。
+  Sim::ensureFreshModemSession();   // 等 AT 就绪 + 保证卡会话是刚复位的干净状态
+  esp_task_wdt_reset();
+
+  if (config.atBridgeEnabled) {
+    // USB AT 透传模式：不启动 SimDispatcher，固件之后不再访问 Serial1，
+    // 把模组的 AT 接口原样交给 USB 主机（原因详见 sim/at_bridge.h）。
+    LOG("MAIN", "USB AT 透传模式已启用，跳过 SIM 初始化");
+    AtBridge::start();
+  } else {
+    Sim::init();
+    esp_task_wdt_reset();
+    Sim::startReaderTask();
+  }
+
+  digitalWrite(LED_BUILTIN, LOW);
+  // 开机推送在 loop() 中检测 WifiManager::isInitDone() 上升沿后自动安排
+}
+
+void loop() {
+  {
+    static unsigned long lastUrlPrint = 0;
+    if (millis() - lastUrlPrint >= 3000) {
+      lastUrlPrint = millis();
+      if (WifiManager::mode() == WIFI_MODE_AP_ACTIVE) {
+        LOG("MAIN", "⚠️ 当前号码: %s，请访问 %s 配置WiFi，或通过 BluFi BLE 配网（设备名: %s）", phoneMaskForLog(Sim::phoneNum()).c_str(), WifiManager::deviceUrl().c_str(), WifiManager::deviceName().c_str());
+      } else {
+        LOG("MAIN", "⚠️ 当前号码: %s，请访问 %s 进行配置", phoneMaskForLog(Sim::phoneNum()).c_str(), WifiManager::deviceUrl().c_str());
+      }
+    }
+  }
+
+  // 开机推送：首次检测到 WiFi 初始化完成（STA 获取到 IP 或进入 AP 模式）后
+  // 延迟 BOOT_PUSH_DELAY_MS 再触发，确保网络栈已就绪
+  if (!s_wifiInitWasSeen && WifiManager::isInitDone()) {
+    s_wifiInitWasSeen = true;
+    if (ConfigStore::isValid()) {
+      s_cachedHasCrash     = Coredump::hasData();
+      s_cachedCrashTime    = Coredump::crashTime();
+      s_cachedCrashVersion = Coredump::crashVersion();
+      s_bootPushPending = true;
+      s_bootPushAfterMs = millis() + BOOT_PUSH_DELAY_MS;
+      LOG("MAIN", "WiFi初始化完成，%lu ms 后触发开机推送", BOOT_PUSH_DELAY_MS);
+    }
+  }
+
+  // 开机推送：WiFi 初始化后 3 秒延迟触发，不依赖 WiFi 连接状态
+  if (s_bootPushPending && millis() >= s_bootPushAfterMs) {
+    s_bootPushPending = false;
+    LOG("MAIN", "触发开机推送...");
+    {
+      String bootMsg = String("🚀 设备已启动") +
+        "\n🌐 设备地址: " + WifiManager::deviceUrl() +
+        "\n📶 MAC: " + WiFi.macAddress() +
+        "\n📦 固件版本: " + Ota::version();
+      if (s_cachedHasCrash) {
+        time_t ct = s_cachedCrashTime;
+        if (ct > 0) {
+          char timeBuf[20];
+          struct tm tmInfo;
+          gmtime_r(&ct, &tmInfo);
+          strftime(timeBuf, sizeof(timeBuf), "%Y%m%dT%H%M%S", &tmInfo);
+          bootMsg += String("\n⚠️ 崩溃记录: 上次崩溃时间 ") + timeBuf + "（近似）";
+        } else {
+          bootMsg += "\n⚠️ 崩溃记录: 检测到上次崩溃（时间未知）";
+        }
+        if (s_cachedCrashVersion.length() > 0) {
+          bootMsg += String("，崩溃版本: ") + s_cachedCrashVersion;
+        }
+        bootMsg += "，请前往工具箱导出 coredump";
+      }
+      Push::send("设备", bootMsg, TimeSync::dateStr(), MsgTypeInfo(MSG_TYPE_SIM));
+    }
+  }
+
+  Sms::checkConcatTimeout();
+  Call::tick();
+  Sim::tick();
+  PushQueue::tick();
+  PushRetry::tick();
+  TimeSync::tick();
+  WifiManager::tick();
+
+  // RTC 最后已知时间更新（每 10 秒，仅时间已同步时）
+  {
+    static unsigned long s_lastRtcUpdate = 0;
+    if (TimeSync::isSynced() && millis() - s_lastRtcUpdate >= 10000) {
+      s_lastRtcUpdate = millis();
+      Coredump::updateLastKnownTime(time(nullptr));
+    }
+  }
+
+  // SIM 就绪后抓取运营商/信号，并在 NTP 未同步时从 SIM NITZ 同步时间
+  if (!s_simInfoFetched && Sim::state() == SIM_READY) {
+    s_simInfoFetched = true;
+    Sim::fetchInfo();
+    if (!TimeSync::isSynced()) {
+      TimeSync::syncFromSIM();
+    }
+  }
+
+  ConfigStore::rebootTick();
+}

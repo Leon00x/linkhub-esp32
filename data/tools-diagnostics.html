@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>诊断与 AT · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">工具箱</div>
+          <h1>诊断与 AT</h1>
+          <p class="page-sub">查询 SOC、模组、SIM 与 WiFi 状态，执行 Ping 和 AT 指令调试。</p>
+        </div>
+        <div class="page-actions">
+          <button class="ui-btn btn-ghost btn-small" id="reloadStatusBtn" type="button">↻ 刷新状态</button>
+        </div>
+      </div>
+
+      <div id="statusError" class="notice err" style="display:none"></div>
+
+      <div class="stat-grid">
+        <div class="stat"><span>设备 IP</span><b id="devIp">-</b><small id="wifiStatus">-</small></div>
+        <div class="stat"><span>移动网络</span><b id="carrier">-</b><small id="signal">-</small></div>
+        <div class="stat"><span>SIM 状态</span><b id="simState">-</b><small id="thinMode">-</small></div>
+        <div class="stat"><span>固件版本</span><b id="firmware" style="font-size:14px">-</b><small id="cfgStatus">-</small></div>
+      </div>
+      <div id="flashStatus" class="flash-status">
+        Flash 占用：<span id="flashUsageText">-</span>
+      </div>
+
+      <div class="layout-pairs">
+        <section class="card">
+          <h2>🖥️ SOC 信息</h2>
+          <button class="ui-btn btn-blue" id="socBtn" type="button">查询 SOC 信息</button>
+          <div class="result-box" id="socResult"></div>
+        </section>
+
+        <section class="card">
+          <h2>📊 模组信息查询</h2>
+          <div class="btn-group">
+            <button class="ui-btn btn-ghost" type="button" data-query="ati">固件信息</button>
+            <button class="ui-btn btn-ghost" type="button" data-query="signal">信号质量</button>
+            <button class="ui-btn btn-ghost" type="button" data-query="siminfo">SIM 卡信息</button>
+            <button class="ui-btn btn-ghost" type="button" data-query="network">网络状态</button>
+            <button class="ui-btn btn-ghost" type="button" data-query="wifi">WiFi 状态</button>
+          </div>
+          <div class="result-box" id="queryResult"></div>
+        </section>
+
+        <section class="card">
+          <h2>🌐 网络测试</h2>
+          <div class="hint" style="margin-bottom:9px">向 <code>8.8.8.8</code> 发送极少量 ICMP 流量，用于检查蜂窝数据链路。</div>
+          <button class="ui-btn btn-amber" id="pingBtn" type="button">执行 Ping 测试</button>
+          <div class="result-box" id="pingResult"></div>
+        </section>
+
+        <section class="card">
+          <h2>💻 AT 指令调试</h2>
+          <div id="atLog" class="at-log">等待输入指令…</div>
+          <div class="at-input-group">
+            <input class="ui-input" id="atCmd" type="text" placeholder="例如 AT+CSQ" autocomplete="off" />
+            <button class="ui-btn btn-primary" id="atBtn" type="button">发送</button>
+            <button class="ui-btn btn-ghost" id="clearAtBtn" type="button">清空</button>
+          </div>
+          <div class="hint" style="margin-top:7px">
+            直接向模组发送 AT 指令。普通查询超时 5 秒；全网扫描类指令最长可等待较久，请谨慎操作。
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+
+        function fmt(b) {
+          b = Number(b || 0);
+          if (b >= 1048576) return (b / 1048576).toFixed(2) + " MB";
+          if (b >= 1024) return (b / 1024).toFixed(1) + " KB";
+          return b + " B";
+        }
+
+        function loadStatus() {
+          $("statusError").style.display = "none";
+          $("reloadStatusBtn").disabled = true;
+          SMSF.api("/api/status").then(function (d) {
+            $("devIp").textContent = d.ip || "-";
+            $("wifiStatus").textContent = d.wifiConnected ? ("WiFi · " + (d.ssid || "已连接")) : "未连接 WiFi";
+            $("carrier").textContent = d.carrier || "未知";
+            $("signal").textContent = d.signal || "信号未知";
+            $("simState").textContent = d.simStateLabel || "未知";
+            $("thinMode").textContent = d.thinMode ? "瘦模式" : (d.atBridge ? "USB AT 透传" : "胖模式 / 本地解析");
+            $("firmware").textContent = d.firmware || "未知";
+            $("cfgStatus").textContent = d.configValid ? "推送配置有效" : "未配置推送通道";
+          }).catch(function (e) {
+            SMSF.notice("statusError", "err", "无法获取设备状态：" + e.message);
+          }).finally(function () {
+            $("reloadStatusBtn").disabled = false;
+          });
+        }
+
+        function loadSoc() {
+          SMSF.api("/api/soc").then(function (data) {
+            if (data.flashTotal === undefined) return;
+            var total = data.flashTotal, used = data.flashUsed, free = data.flashFree;
+            var threshold = Math.min(total * 0.1, 50 * 1024);
+            var isWarn = free < threshold;
+            var el = $("flashStatus");
+            $("flashUsageText").textContent = fmt(used) + " / " + fmt(total) + "，剩余 " + fmt(free);
+            el.style.display = "block";
+            el.style.borderLeftColor = isWarn ? "#e0a026" : "#8fa69a";
+            el.style.background = isWarn ? "#fff3cd" : "#f5f8f6";
+          }).catch(function () {});
+        }
+
+        function querySoc() {
+          var btn = $("socBtn");
+          var result = $("socResult");
+          btn.disabled = true;
+          result.className = "result-box result-loading";
+          result.style.display = "block";
+          result.textContent = "正在查询…";
+          SMSF.api("/api/soc").then(function (d) {
+            var rows = [
+              ["空闲堆内存", fmt(d.freeHeap)],
+              ["最小剩余堆", fmt(d.minFreeHeap)],
+              ["Flash 总量", fmt(d.flashTotal)],
+              ["Flash 已用", fmt(d.flashUsed)],
+              ["LittleFS 总量", fmt(d.fsTotal)],
+              ["LittleFS 已用", fmt(d.fsUsed)],
+              ["CPU 频率", d.cpuFreqMHz + " MHz"],
+              ["芯片 ID", d.chipId],
+              ["运行时长", d.uptimeSeconds + " 秒"]
+            ];
+            var html = '<table class="info-table">';
+            for (var i = 0; i < rows.length; i++) {
+              html += "<tr><td>" + SMSF.esc(rows[i][0]) + "</td><td>" + SMSF.esc(rows[i][1]) + "</td></tr>";
+            }
+            html += "</table>";
+            result.className = "result-box result-info";
+            result.innerHTML = html;
+          }).catch(function (e) {
+            result.className = "result-box result-error";
+            result.textContent = "查询失败：" + e.message;
+          }).finally(function () {
+            btn.disabled = false;
+          });
+        }
+
+        function queryInfo(type) {
+          var result = $("queryResult");
+          result.className = "result-box result-loading";
+          result.style.display = "block";
+          result.textContent = "正在查询，请稍候…";
+          SMSF.api("/query?type=" + encodeURIComponent(type)).then(function (data) {
+            result.className = "result-box result-info";
+            result.innerHTML = data.message || "无返回内容";
+          }).catch(function (e) {
+            result.className = "result-box result-error";
+            result.textContent = "查询失败：" + e.message;
+          });
+        }
+
+        function doPing() {
+          var btn = $("pingBtn");
+          var result = $("pingResult");
+          btn.disabled = true;
+          btn.textContent = "正在 Ping…";
+          result.className = "result-box result-loading";
+          result.style.display = "block";
+          result.textContent = "正在执行 Ping 测试（最长等待约 35 秒）…";
+          SMSF.api("/ping", { method: "POST" }).then(function (data) {
+            result.className = "result-box result-success";
+            result.textContent = "Ping 成功：" + (data.message || "");
+          }).catch(function (e) {
+            result.className = "result-box result-error";
+            result.textContent = "Ping 失败：" + e.message;
+          }).finally(function () {
+            btn.disabled = false;
+            btn.textContent = "执行 Ping 测试";
+          });
+        }
+
+        function addLog(msg, type) {
+          var log = $("atLog");
+          var row = document.createElement("div");
+          var prefix = document.createElement("b");
+          if (type === "user") {
+            prefix.style.color = "#fff";
+            prefix.textContent = "> ";
+          } else if (type === "error") {
+            prefix.style.color = "#ff8076";
+            prefix.textContent = "错误 ";
+          } else {
+            prefix.style.color = "#74d891";
+            prefix.textContent = "响应 ";
+          }
+          row.appendChild(prefix);
+          row.appendChild(document.createTextNode(msg));
+          log.appendChild(row);
+          log.scrollTop = log.scrollHeight;
+        }
+
+        function sendAT() {
+          var input = $("atCmd");
+          var cmd = input.value.trim();
+          if (!cmd) return;
+          var btn = $("atBtn");
+          btn.disabled = true;
+          btn.textContent = "发送中…";
+          if ($("atLog").textContent === "等待输入指令…") $("atLog").innerHTML = "";
+          addLog(cmd, "user");
+          input.value = "";
+          SMSF.api("/at?cmd=" + encodeURIComponent(cmd)).then(function (data) {
+            var msg = data.message || "";
+            msg.split("\n").forEach(function (line) {
+              if (line.trim()) addLog(line, "resp");
+            });
+          }).catch(function (e) {
+            addLog(e.message, "error");
+          }).finally(function () {
+            btn.disabled = false;
+            btn.textContent = "发送";
+            input.focus();
+          });
+        }
+
+        $("reloadStatusBtn").addEventListener("click", function () {
+          loadStatus();
+          loadSoc();
+        });
+        $("socBtn").addEventListener("click", querySoc);
+        $("queryResult").parentElement.addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-query]");
+          if (btn) queryInfo(btn.getAttribute("data-query"));
+        });
+        $("pingBtn").addEventListener("click", function () {
+          if (confirm("确定执行 Ping 测试吗？\n\n会消耗极少量蜂窝流量。")) doPing();
+        });
+        $("atBtn").addEventListener("click", sendAT);
+        $("atCmd").addEventListener("keydown", function (e) {
+          if (e.key === "Enter") sendAT();
+        });
+        $("clearAtBtn").addEventListener("click", function () {
+          $("atLog").innerHTML = "";
+        });
+
+        loadStatus();
+        loadSoc();
+      })();
+    </script>
+  </body>
+</html>

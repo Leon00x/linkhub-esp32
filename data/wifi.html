@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WiFi · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">LinkHub</div>
+          <h1>WiFi</h1>
+          <p class="page-sub">扫描附近 2.4 GHz 网络，点击 SSID 即可选择，无需手动输入网络名称。</p>
+        </div>
+        <div class="page-actions">
+          <button class="ui-btn btn-blue btn-small" id="scanBtn" disabled type="button">🔍 扫描附近 WiFi</button>
+        </div>
+      </div>
+
+      <div id="pageError" class="notice err" style="display:none"></div>
+
+      <button type="button" class="ui-btn btn-ghost" id="retryConfig" hidden>重新加载</button>
+      <fieldset class="config-fields" id="configFields" aria-label="WiFi 配置" disabled>
+      <div class="stat-grid">
+        <div class="stat"><span>当前连接</span><b id="statConnected">-</b><small id="statMode">-</small></div>
+        <div class="stat"><span>当前 SSID</span><b id="statSsid">-</b><small id="statRssi">-</small></div>
+        <div class="stat"><span>设备 IP</span><b id="statIp">-</b><small>局域网地址</small></div>
+        <div class="stat"><span>已保存网络</span><b id="statSaved">-</b><small id="statSavedSub">最多 5 个</small></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="stack">
+          <section class="card">
+            <div class="card-head">
+              <h2>已保存的网络</h2>
+              <span class="hint">按从上到下顺序尝试连接</span>
+            </div>
+            <p class="hint" id="verifyHint"></p>
+            <div id="savedList"></div>
+            <div id="savedEmpty" class="empty" style="display:none">还没有保存的 WiFi，请从扫描结果中选择。</div>
+            <div class="actions">
+              <button class="ui-btn btn-primary" id="saveAllBtn" type="button">保存更改</button>
+              <span class="hint" id="saveHint">只保存配置，不切换当前连接。</span>
+            </div>
+            <div id="saveResult" class="notice" style="display:none" role="alert"></div>
+
+            <details style="margin-top:12px">
+              <summary>添加隐藏网络（手动备用）</summary>
+              <div class="details-body">
+                <label class="field" for="manualSsid">隐藏网络 SSID</label>
+                <div class="row">
+                  <input class="ui-input" id="manualSsid" type="text" maxlength="32" placeholder="仅隐藏网络需要手动输入" style="flex:1;min-width:150px" />
+                  <button class="ui-btn btn-ghost btn-small" id="manualAddBtn" type="button">添加</button>
+                </div>
+                <label class="check-row" style="margin-top:8px">
+                  <input type="checkbox" id="manualOpen" />
+                  <span>这是开放网络（无需密码）</span>
+                </label>
+              </div>
+            </details>
+          </section>
+        </div>
+        <section class="card">
+          <div class="card-head">
+            <h2>附近网络</h2>
+            <span class="hint" id="scanMeta">尚未扫描 · 仅支持 2.4 GHz</span>
+          </div>
+          <div id="scanNotice" class="notice info" style="display:none"></div>
+          <div id="scanList" class="scan-list">
+            <div class="empty">点击右上角「扫描附近 WiFi」查找附近网络。</div>
+          </div>
+          <div id="wifiSelectedBox" class="wifi-selected-box" style="display:none"></div>
+        </section>
+
+      </div>
+      </fieldset>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var MAX_WIFI = 5;
+        var networkStatus = {};
+        var saved = [];
+        var persisted = [];
+        var editing = new Set();
+
+        function canVerify() {
+          return networkStatus.mode === "ap" && !networkStatus.connected;
+        }
+        var scanResults = [];
+        var selectedScan = null;
+        var scanning = false;
+        var posting = false;
+        var scanTimer = null;
+        var scanPollErrors = 0;
+
+        function modeText(mode) {
+          if (mode === "sta" || mode === "connected") return "STA 已连接";
+          if (mode === "ap") return "热点配网模式";
+          if (mode === "reconnecting") return "正在重连";
+          return "初始化中";
+        }
+
+        function rssiText(rssi) {
+          rssi = Number(rssi);
+          if (!rssi) return "信号未知";
+          var q = rssi >= -50 ? "极好" : rssi >= -60 ? "很好" : rssi >= -70 ? "良好" : rssi >= -80 ? "一般" : rssi >= -90 ? "较弱" : "很弱";
+          return rssi + " dBm · " + q;
+        }
+
+        function isSavedSsid(ssid) {
+          return saved.some(function (item) { return item.ssid === ssid; });
+        }
+
+        function renderStatus() {
+          var connected = !!networkStatus.connected;
+          $("statConnected").textContent = connected ? "已连接" : "未连接";
+          $("statMode").textContent = modeText(networkStatus.mode);
+          $("statSsid").textContent = connected ? (networkStatus.currentSsid || "未知") : "热点配网";
+          $("statRssi").textContent = connected ? rssiText(networkStatus.rssi) : "等待配置 WiFi";
+          $("statIp").textContent = networkStatus.ip || location.hostname || "-";
+          $("statSaved").textContent = saved.length + " / " + MAX_WIFI;
+          $("statSavedSub").textContent = saved.length >= MAX_WIFI ? "已达上限" : "最多 5 个";
+        }
+
+        function syncSavedDom() {
+          for (var i = 0; i < saved.length; i++) {
+            var input = $("wifiPass" + i);
+            if (input) saved[i].password = input.value;
+          }
+        }
+
+        function renderScanList() {
+          $("scanBtn").disabled = scanning || posting;
+          $("scanBtn").textContent = scanning ? "正在扫描…" : "🔍 扫描附近 WiFi";
+          $("scanMeta").textContent = scanning
+            ? "正在扫描附近 2.4 GHz 网络…"
+            : (scanResults.length ? scanResults.length + " 个网络 · 按信号排序" : "尚未扫描 · 仅支持 2.4 GHz");
+          if (scanning) {
+            $("scanList").innerHTML = '<div class="empty">正在扫描附近 WiFi（约 2–5 秒）…</div>';
+            return;
+          }
+          if (!scanResults.length) {
+            $("scanList").innerHTML = '<div class="empty">未发现网络或尚未扫描，点击右上角「扫描附近 WiFi」。</div>';
+            return;
+          }
+          var html = "";
+          for (var i = 0; i < scanResults.length; i++) {
+            var net = scanResults[i];
+            var already = isSavedSsid(net.ssid);
+            var selected = selectedScan && selectedScan.ssid === net.ssid;
+            html +=
+              '<button type="button" class="wifi-row' + (already ? " saved" : "") + (selected ? " selected" : "") +
+              '" data-index="' + i + '">' +
+                '<span class="wifi-icon">' + (net.secure ? "🔒" : "🔓") + "</span>" +
+                '<div class="wifi-main">' +
+                  '<div class="wifi-ssid">' + SMSF.esc(net.ssid) + "</div>" +
+                  '<div class="wifi-meta">' + SMSF.esc(rssiText(net.rssi)) + " · 信道 " + Number(net.channel || 0) + "</div>" +
+                "</div>" +
+                '<div class="wifi-tags">' +
+                  (already ? '<span class="pill ok">已保存</span>' : '<span class="pill">可添加</span>') +
+                  (net.secure ? '<span class="pill">加密</span>' : '<span class="pill warn">开放</span>') +
+                "</div>" +
+              "</button>";
+          }
+          $("scanList").innerHTML = html;
+        }
+
+        function renderSelectedBox() {
+          var box = $("wifiSelectedBox");
+          if (!selectedScan || isSavedSsid(selectedScan.ssid)) {
+            box.style.display = "none";
+            box.innerHTML = "";
+            return;
+          }
+          var net = selectedScan;
+          box.style.display = "block";
+          box.innerHTML =
+            '<div class="row between" style="margin-bottom:7px">' +
+              '<div><b>' + (net.secure ? "🔒 " : "🔓 ") + SMSF.esc(net.ssid) + "</b>" +
+              '<div class="hint">' + SMSF.esc(rssiText(net.rssi)) + " · " +
+              (net.secure ? "请输入 WiFi 密码" : "开放网络，无需密码") + "</div></div>" +
+              '<button type="button" class="ui-btn btn-ghost btn-small" id="cancelScanSel">取消选择</button>' +
+            "</div>" +
+            (net.secure
+              ? '<label class="field" for="newWifiPass">WiFi 密码</label>' +
+                '<input class="ui-input" id="newWifiPass" type="password" autocomplete="new-password" placeholder="输入该网络的密码" />'
+              : "") +
+            '<div class="actions">' +
+              '<button type="button" class="ui-btn btn-primary" id="connectWifiBtn">保存网络</button>' +
+              (canVerify() ? '<button type="button" class="ui-btn btn-ghost" id="verifyNewBtn">验证密码</button>' : '') +
+              '<span class="hint">保存不会切换网络</span>' +
+            "</div>" +
+            '<div id="connectResult" class="notice" style="display:none"></div>';
+
+          $("cancelScanSel").addEventListener("click", function () {
+            selectedScan = null;
+            renderScanList();
+            renderSelectedBox();
+          });
+          $("connectWifiBtn").addEventListener("click", function () { connectSelected("save"); });
+          if ($("verifyNewBtn")) $("verifyNewBtn").addEventListener("click", function () { connectSelected("verify"); });
+          if (net.secure) {
+            var passEl = $("newWifiPass");
+            passEl.focus({ preventScroll: true });
+          }
+          box.scrollIntoView({ block: "nearest" });
+        }
+
+        function renderSavedList() {
+          var list = $("savedList");
+          if (saved.length === 0) {
+            list.innerHTML = "";
+            $("savedEmpty").style.display = "block";
+          } else {
+            $("savedEmpty").style.display = "none";
+            var html = "";
+            for (var i = 0; i < saved.length; i++) {
+              var item = saved[i];
+              var placeholder = item.isNew
+                ? (item.open ? "开放网络，无需密码" : "输入 WiFi 密码")
+                : (item.hasPassword ? "已保存（留空不修改）" : "开放网络或未设置密码");
+              html +=
+                '<div class="wifi-entry' + (item.isNew ? " new" : "") + '" id="wifiEntry' + i + '">' +
+                  '<div class="wifi-entry-head">' +
+                    '<b>『' + SMSF.esc(item.ssid) + "』</b>" +
+                    (item.isNew ? '<span class="pill">待保存</span>' : (networkStatus.connected && networkStatus.currentSsid === item.ssid ? '<span class="pill ok">当前连接</span>' : '<span class="pill">已保存</span>')) +
+                  "</div>" +
+                  '<div class="row" style="flex-wrap:wrap;gap:5px;margin-top:6px">' +
+                    '<button type="button" class="ui-btn btn-ghost btn-small" data-action="up" data-index="' + i + '"' + (i === 0 ? " disabled" : "") + ' title="提高优先级">↑</button>' +
+                    '<button type="button" class="ui-btn btn-ghost btn-small" data-action="down" data-index="' + i + '"' + (i === saved.length - 1 ? " disabled" : "") + ' title="降低优先级">↓</button>' +
+                    (!item.isNew ? '<button type="button" class="ui-btn btn-ghost btn-small" data-action="edit" data-index="' + i + '">' + (editing.has(item.ssid) ? "取消编辑" : "编辑密码") + '</button>' : '') +
+                    (canVerify() ? '<button type="button" class="ui-btn btn-ghost btn-small" data-action="verify" data-index="' + i + '">验证密码</button>' : '') +
+                    (!item.isNew && !(networkStatus.connected && networkStatus.currentSsid === item.ssid) ? '<button type="button" class="ui-btn btn-ghost btn-small" data-action="switch" data-index="' + i + '">切换到此网络</button>' : '') +
+                    '<button type="button" class="ui-btn btn-danger btn-small" data-action="remove" data-index="' + i + '">删除</button>' +
+                  "</div>" +
+                  ((item.isNew && !item.open) || editing.has(item.ssid) ? '<label class="field" for="wifiPass' + i + '" style="margin-top:0">密码</label>' +
+                  '<input class="ui-input" id="wifiPass' + i + '" type="password" autocomplete="new-password" value="' + SMSF.esc(item.password || "") + '" placeholder="' + SMSF.esc(placeholder) + '" />' : '') +
+                "</div>";
+            }
+            list.innerHTML = html;
+          }
+          $("verifyHint").textContent = canVerify() ? "配网热点模式下可单独验证密码，验证不会保存或切换网络。" : "仅在设备未连接 WiFi、处于配网热点模式时可验证密码。";
+          $("saveAllBtn").disabled = posting || saved.length === 0;
+          $("manualAddBtn").disabled = posting || saved.length >= MAX_WIFI;
+          renderStatus();
+        }
+
+        function connectSelected(action) {
+          if (!selectedScan || posting) return;
+          var net = selectedScan;
+          if (isSavedSsid(net.ssid)) {
+            renderSelectedBox();
+            return;
+          }
+          if (saved.length >= MAX_WIFI) {
+            SMSF.notice("connectResult", "err", "最多保存 5 个 WiFi，请先删除一个已保存网络。");
+            return;
+          }
+          var password = net.secure ? (($("newWifiPass") || {}).value || "") : "";
+          if (net.secure && password.length === 0) {
+            SMSF.notice("connectResult", "err", "请输入该 WiFi 的密码。");
+            $("newWifiPass").focus();
+            return;
+          }
+          syncSavedDom();
+          var next = saved.slice();
+          next.push({
+            ssid: net.ssid,
+            hasPassword: !!net.secure,
+            password: password,
+            open: !net.secure,
+            isNew: true
+          });
+          postWifi(action === "verify" ? next.slice(-1) : next, "connectResult", action, net.ssid);
+        }
+
+        function wait(ms) {
+          return new Promise(function (resolve) { setTimeout(resolve, ms); });
+        }
+
+        async function waitForTrial(id) {
+          var deadline = Date.now() + 29000;
+          while (Date.now() < deadline) {
+            await wait(650);
+            try {
+              var d = await SMSF.read("/api/wifi/trial");
+              if (Number(d.trialId) === id && ["saved", "verified", "switched", "failed"].indexOf(d.state) !== -1) return d;
+            } catch (e) {
+              // AP+STA shares one radio; the provisioning network can briefly change channel.
+            }
+          }
+          throw new Error("暂时读不到试连结果。请重新连 LinkHub-AP，或从新网络打开设备，再查看结果。");
+        }
+
+        async function postWifi(list, resultId, action, target) {
+          var fields = $("configFields");
+          if (posting || fields.disabled || (action === "verify" && !canVerify())) return;
+          if (list.length === 0) {
+            SMSF.notice(resultId, "err", "请至少保留一条 WiFi 配置。");
+            return;
+          }
+          for (var i = 0; i < list.length; i++) {
+            if (list[i].isNew && !list[i].open && !(list[i].password || "").length) {
+              SMSF.notice(resultId, "err", "新网络需要填写密码。");
+              return;
+            }
+          }
+          var payload = {
+            action: action,
+            wifiList: list.map(function (item) {
+              return {
+                ssid: item.ssid,
+                password: item.password || "",
+                open: !item.password && (!!item.open || !item.hasPassword)
+              };
+            })
+          };
+          if (action !== "save") payload.targetSsid = target;
+          posting = true;
+          fields.disabled = true;
+          $("scanBtn").disabled = true;
+          SMSF.notice(resultId, "info", action === "verify" ? "正在验证密码…" : action === "switch" ? "正在切换网络…" : "正在保存配置…");
+          var refreshing = false;
+          try {
+            var d = await SMSF.api("/api/wifi", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            if (!d.trialId && d.state !== "saved") throw new Error("设备未返回操作结果，请刷新页面或更新固件。");
+            var result = d.state === "saved" ? d : await waitForTrial(Number(d.trialId));
+            if (result.state === "failed") {
+              SMSF.notice(resultId, "err", (result.message || "试连失败，未保存") +
+                (result.reason ? "（原因码 " + result.reason + "）" : ""));
+              return;
+            }
+            if (result.state === "verified") {
+              SMSF.notice(resultId, "ok", "密码验证成功。未保存，也未切换网络。");
+              return;
+            }
+            var ip = String(result.ip || "");
+            selectedScan = null;
+            editing.clear();
+            renderSelectedBox();
+            refreshing = true;
+            await loadWifi();
+            SMSF.notice("saveResult", "ok", result.state === "switched" ? "已切换网络。" + (ip ? " 新地址：http://" + ip + "/" : "") : "配置已保存，未切换当前连接。");
+          } catch (e) {
+            SMSF.notice(resultId, "err", e.message);
+          } finally {
+            posting = false;
+            // A successful refresh has its own lock/failure state.
+            if (!refreshing) fields.disabled = false;
+            $("scanBtn").disabled = fields.disabled;
+            $("saveAllBtn").disabled = fields.disabled || saved.length === 0;
+          }
+        }
+
+        function stopScanPolling() {
+          if (scanTimer) {
+            clearTimeout(scanTimer);
+            scanTimer = null;
+          }
+        }
+
+        function scheduleScanPoll() {
+          stopScanPolling();
+          scanTimer = setTimeout(function () {
+            SMSF.api("/api/wifi/scan").then(function (d) {
+              scanPollErrors = 0;
+              handleScanPayload(d);
+            }).catch(function (e) {
+              // 模组扫描时会短暂离开当前 WiFi 信道，已有 TCP 连接可能被断开。
+              // 扫描仍在板端继续，因此网络抖动时继续轮询，不能立即判为失败。
+              scanPollErrors++;
+              if (scanPollErrors <= 10) {
+                scheduleScanPoll();
+                return;
+              }
+              stopScanPolling();
+              scanning = false;
+              renderScanList();
+              SMSF.notice("pageError", "err", "读取扫描结果失败：" + e.message);
+            });
+          }, 1000);
+        }
+
+        function handleScanPayload(d) {
+          var state = d.state || "idle";
+          if (state === "running" || state === "starting") {
+            scanning = true;
+            renderScanList();
+            scheduleScanPoll();
+            return;
+          }
+          stopScanPolling();
+          scanPollErrors = 0;
+          if (state === "done") {
+            scanResults = d.networks || [];
+            if (selectedScan) {
+              var still = scanResults.find(function (n) { return n.ssid === selectedScan.ssid; });
+              selectedScan = still || null;
+            }
+            scanning = false;
+            renderScanList();
+            renderSelectedBox();
+            return;
+          }
+          scanning = false;
+          renderScanList();
+          if (state === "error") {
+            SMSF.notice("pageError", "err", "扫描失败：" + (d.error || "未知错误"));
+          }
+        }
+
+        function scanWifi() {
+          if (scanning || posting) return;
+          scanning = true;
+          scanPollErrors = 0;
+          scanResults = [];
+          selectedScan = null;
+          $("pageError").style.display = "none";
+          $("scanNotice").style.display = "none";
+          renderScanList();
+          renderSelectedBox();
+          SMSF.api("/api/wifi/scan?start=1").then(handleScanPayload).catch(function (e) {
+            stopScanPolling();
+            scanning = false;
+            renderScanList();
+            SMSF.notice("pageError", "err", "扫描失败：" + e.message);
+          });
+        }
+
+        function restoreScan() {
+          SMSF.api("/api/wifi/scan").then(function (d) {
+            if (d.state === "running" || d.state === "done") handleScanPayload(d);
+          }).catch(function () {});
+        }
+
+        function handleScanClick(idx) {
+          var net = scanResults[idx];
+          if (!net) return;
+          syncSavedDom();
+          var existing = saved.findIndex(function (item) { return item.ssid === net.ssid; });
+          if (existing >= 0) {
+            selectedScan = net;
+            renderScanList();
+            renderSelectedBox();
+            SMSF.notice("scanNotice", "info", "『" + net.ssid + "』已在已保存列表中，已定位到该网络。");
+            var entry = $("wifiEntry" + existing);
+            if (entry) entry.scrollIntoView({ block: "nearest" });
+            var pass = $("wifiPass" + existing);
+            if (pass) pass.focus({ preventScroll: true });
+            return;
+          }
+          if (saved.length >= MAX_WIFI) {
+            SMSF.notice("scanNotice", "err", "最多保存 5 个 WiFi，请先从已保存列表移除一个网络。");
+            return;
+          }
+          selectedScan = net;
+          $("scanNotice").style.display = "none";
+          renderScanList();
+          renderSelectedBox();
+        }
+
+        function addManualSsid() {
+          syncSavedDom();
+          var ssid = $("manualSsid").value;
+          if (!ssid) {
+            SMSF.notice("pageError", "err", "请输入隐藏网络的 SSID。");
+            return;
+          }
+          if (ssid.length > 32) {
+            SMSF.notice("pageError", "err", "SSID 最长 32 字节。");
+            return;
+          }
+          var existing = saved.findIndex(function (item) { return item.ssid === ssid; });
+          if (existing >= 0) {
+            SMSF.notice("pageError", "info", "该 SSID 已在已保存列表中。");
+            $("wifiEntry" + existing).scrollIntoView({ block: "nearest" });
+            return;
+          }
+          if (saved.length >= MAX_WIFI) {
+            SMSF.notice("pageError", "err", "最多保存 5 个 WiFi，请先移除一个网络。");
+            return;
+          }
+          var isOpen = $("manualOpen").checked;
+          saved.push({ ssid: ssid, hasPassword: !isOpen, password: "", open: isOpen, isNew: true });
+          $("manualSsid").value = "";
+          $("manualOpen").checked = false;
+          $("pageError").style.display = "none";
+          renderSavedList();
+          var idx = saved.length - 1;
+          $("wifiEntry" + idx).scrollIntoView({ block: "nearest" });
+          if ($("wifiPass" + idx)) $("wifiPass" + idx).focus({ preventScroll: true });
+        }
+
+        function loadWifi() {
+          $("configFields").disabled = true;
+          $("retryConfig").hidden = true;
+          $("scanBtn").disabled = true;
+          SMSF.notice("pageError", "info", "正在读取 WiFi 配置…");
+          return SMSF.read("/api/wifi").then(function (d) {
+            if (!Array.isArray(d.wifiList) || d.wifiList.some(function (e) {
+              return !e || !e.ssid || typeof e.hasPassword !== "boolean";
+            })) throw new Error("配置不完整");
+            networkStatus = {
+              connected: !!d.connected,
+              mode: d.mode || "",
+              currentSsid: d.currentSsid || "",
+              rssi: d.rssi || 0,
+              ip: d.ip || location.hostname
+            };
+            saved = (d.wifiList || []).map(function (item) {
+              return {
+                ssid: item.ssid,
+                hasPassword: !!item.hasPassword,
+                password: "",
+                open: !item.hasPassword,
+                isNew: false
+              };
+            });
+            persisted = saved.map(function (item) { return Object.assign({}, item); });
+            $("pageError").style.display = "none";
+            renderStatus();
+            renderSavedList();
+            renderScanList();
+            $("configFields").disabled = false;
+            $("scanBtn").disabled = false;
+            restoreScan();
+          }).catch(function (e) {
+            SMSF.notice("pageError", "err", "WiFi 配置未载入，已暂停编辑：" + e.message);
+            $("retryConfig").hidden = false;
+          });
+        }
+
+        $("scanBtn").addEventListener("click", scanWifi);
+        $("scanList").addEventListener("click", function (e) {
+          var row = e.target.closest(".wifi-row");
+          if (!row) return;
+          handleScanClick(parseInt(row.getAttribute("data-index"), 10));
+        });
+        $("savedList").addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-action]");
+          if (!btn || posting) return;
+          syncSavedDom();
+          var idx = parseInt(btn.getAttribute("data-index"), 10);
+          var action = btn.getAttribute("data-action");
+          var item = saved[idx];
+          if (!item) return;
+          if (action === "edit") {
+            if (editing.has(item.ssid)) {
+              editing.delete(item.ssid);
+              item.password = "";
+            } else {
+              editing.add(item.ssid);
+              item.password = "";
+            }
+            renderSavedList();
+            if ($("wifiPass" + idx)) $("wifiPass" + idx).focus();
+            return;
+          }
+          if (action === "verify") {
+            postWifi([item], "saveResult", "verify", item.ssid);
+            return;
+          }
+          if (action === "switch") {
+            if (window.confirm("切换到「" + item.ssid + "」可能让当前页面断开。确定切换吗？")) {
+              // A switch uses the last saved credentials, never a pending edit.
+              postWifi(persisted, "saveResult", "switch", item.ssid);
+            }
+            return;
+          }
+          if (action === "remove") {
+            saved.splice(idx, 1);
+          } else if (action === "up" && idx > 0) {
+            var a = saved[idx - 1];
+            saved[idx - 1] = saved[idx];
+            saved[idx] = a;
+          } else if (action === "down" && idx < saved.length - 1) {
+            var b = saved[idx + 1];
+            saved[idx + 1] = saved[idx];
+            saved[idx] = b;
+          }
+          renderSavedList();
+          renderSelectedBox();
+        });
+        $("saveAllBtn").addEventListener("click", function () {
+          syncSavedDom();
+          $("saveResult").style.display = "none";
+          postWifi(saved, "saveResult", "save");
+        });
+        $("manualAddBtn").addEventListener("click", addManualSsid);
+        $("manualSsid").addEventListener("keydown", function (e) {
+          if (e.key === "Enter") addManualSsid();
+        });
+
+        $("retryConfig").addEventListener("click", loadWifi);
+        loadWifi().then(async function () {
+          try {
+            var last = await SMSF.read("/api/wifi/trial");
+            if (last.state === "testing" && last.trialId) {
+              SMSF.notice("saveResult", "info", "设备正在试连…");
+              last = await waitForTrial(Number(last.trialId));
+              if (last.state === "saved" || last.state === "switched") await loadWifi();
+            }
+            if (last.state === "saved") SMSF.notice("saveResult", "ok", "配置已保存，未切换当前连接。");
+            if (last.state === "verified") SMSF.notice("saveResult", "ok", "密码验证成功。未保存，也未切换网络。");
+            if (last.state === "switched") SMSF.notice("saveResult", "ok", "已切换网络。" +
+              (last.ip ? " 新地址：http://" + last.ip + "/" : ""));
+            if (last.state === "failed") SMSF.notice("saveResult", "err", last.message +
+              (last.reason ? "（原因码 " + last.reason + "）" : ""));
+          } catch (e) { /* Older firmware and switched networks may not answer. */ }
+        });
+      })();
+    </script>
+  </body>
+</html>

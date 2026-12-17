@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>推送通道 · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <style>
+      #loadError { margin: 0 0 12px; }
+      #pushForm > .card { margin-bottom: 12px; }
+      #channelPicker { display: flex; flex-wrap: wrap; gap: 8px; }
+      #channelPicker label { display: inline-flex; position: relative; margin: 0; max-width: 100%; cursor: pointer; }
+      #channelPicker input { position: absolute; opacity: 0; }
+      .channel-chip { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 7px; min-height: 42px; padding: 7px 10px; overflow-wrap: anywhere; }
+      .channel-chip b { font-weight: 600; min-width: 0; }
+      #channelPicker input:focus-visible + .channel-chip { outline: 3px solid var(--brand); outline-offset: 2px; }
+      #channelPicker input:checked + .channel-chip { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-d); }
+      #channelPicker input:disabled + .channel-chip { cursor: not-allowed; }
+      #channelCountHint { font-variant-numeric: tabular-nums; }
+      .push-editor .field-row { align-items: start; }
+      .push-editor .ui-input { width: 100%; }
+      .push-editor > .card-head { padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+      #barkOfficial { padding: 12px; margin: 4px 0 12px; border-radius: 8px; background: var(--brand-soft); }
+      #barkOfficial h3 { font-size: 14px; margin: 0 0 4px; }
+      #barkStatus { white-space: normal; }
+      .push-save { margin-top: 0; }
+      .push-test { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+      .push-test .actions { margin: 0; }
+      .push-test .notice { margin-bottom: 0; }
+      .placeholder-table { overflow-wrap: anywhere; }
+      @media (max-width: 600px) {
+        #channelPicker label { flex: 1 1 142px; min-width: 0; }
+        .channel-chip { width: 100%; }
+        .push-save .ui-btn { width: 100%; }
+      }
+    </style>
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">LinkHub</div>
+          <h1>推送通道</h1>
+          <p class="page-sub">设置通知方式，按通道管理 Bark、Webhook 和其他推送服务。</p>
+        </div>
+        <div class="page-actions">
+          <button class="ui-btn btn-ghost btn-small" id="reloadBtn" type="button">重新加载</button>
+        </div>
+      </div>
+
+      <div id="loadError" class="notice err" style="display:none"></div>
+
+      <form id="pushForm">
+        <fieldset class="config-fields" id="configFields" aria-label="推送配置" disabled>
+          <section class="card" aria-labelledby="strategyTitle">
+            <h2 id="strategyTitle">推送策略</h2>
+            <div class="radio-cards">
+              <label class="radio-card">
+                <input type="radio" name="pushStrategy" value="0" checked />
+                <span><b>广播</b><span>依次发送到所有已启用的通道。</span></span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="pushStrategy" value="1" />
+                <span><b>故障转移</b><span>按通道顺序尝试，首次成功后停止。</span></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="channelsTitle">
+            <div class="card-head">
+              <div class="row">
+                <h2 id="channelsTitle">通道</h2>
+                <span class="hint" id="channelCountHint"></span>
+              </div>
+              <button class="ui-btn btn-ghost btn-small" id="addPushBtn" type="button">添加通道</button>
+            </div>
+            <div id="channelPicker" role="radiogroup" aria-labelledby="channelsTitle">
+              <span class="hint">正在读取通道…</span>
+            </div>
+          </section>
+
+          <section class="card push-editor" id="channelEditor" aria-labelledby="editorTitle" hidden></section>
+
+          <div class="actions push-save">
+            <button class="ui-btn btn-primary" id="saveBtn" type="submit">保存推送配置</button>
+          </div>
+          <div id="saveResult" class="notice" style="display:none" role="status"></div>
+        </fieldset>
+
+        <details>
+          <summary>自定义消息格式支持哪些占位符？</summary>
+          <div class="details-body">
+            <table class="placeholder-table">
+              <thead>
+                <tr><th>占位符</th><th>说明</th><th>示例</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>{from}</code></td><td>发件人号码</td><td>+12025550100</td></tr>
+                <tr><td><code>{to}</code></td><td>本机号码</td><td>+12025550101</td></tr>
+                <tr><td><code>{message_content}</code> / <code>{message}</code></td><td>消息正文</td><td>验证码 1234</td></tr>
+                <tr><td><code>{message_type}</code></td><td>短信 / 来电 / SIM 事件</td><td>短信：普通短信</td></tr>
+                <tr><td><code>{timestamp}</code></td><td>Unix 秒级时间戳</td><td>1745000000</td></tr>
+                <tr><td><code>{date}</code></td><td>可读日期时间</td><td>2026-12-17 18:30:00+0800</td></tr>
+                <tr><td><code>{remark}</code></td><td>设备备注</td><td>我的设备</td></tr>
+                <tr><td><code>{device_id}</code> / <code>{device_name}</code></td><td>设备 ID 与名称</td><td>LinkHub-A1B2C3</td></tr>
+                <tr><td><code>{carrier}</code> / <code>{signal}</code></td><td>运营商与信号</td><td>CelcomDigi / -51dBm</td></tr>
+                <tr><td><code>{sim_slot}</code> / <code>{uptime}</code></td><td>卡槽与运行时长</td><td>SIM1 / 3小时25分</td></tr>
+                <tr><td><code>{channel_name}</code> / <code>{channel_type}</code></td><td>当前通道名称与类型</td><td>Bark 服务</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </form>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var MAX_PUSH = 10;
+        var channels = [];
+        var active = 0;
+        var dirty = false;
+        var savedCount = 0;
+        var pushRevision = 0;
+        var testBusy = false;
+        var testResults = new Map();
+        var OFFICIAL_URL = "https://api.day.app/push";
+        var TYPES = [
+          [1, "POST JSON"],
+          [2, "Bark 服务"],
+          [3, "GET 请求"],
+          [4, "钉钉机器人"],
+          [5, "PushPlus"],
+          [6, "Server酱"],
+          [7, "POST 原文"],
+          [8, "飞书机器人"],
+          [9, "Gotify"],
+          [10, "Telegram Bot"],
+          [11, "企业微信机器人"],
+          [12, "SMS 短信备份"]
+        ];
+
+        function newChannel(type) {
+          return {
+            enabled: false,
+            type: type || 2,
+            name: "",
+            url: !type || type === 2 ? OFFICIAL_URL : "",
+            key1: "",
+            key2: "",
+            customBody: "",
+            retryOnFail: false,
+            oldIndex: null,
+            hasBarkDeviceKey: false,
+            barkDraft: "",
+            barkGroup: "",
+            barkTtl: ""
+          };
+        }
+
+        function officialBark(ch) {
+          return ch.type === 2 && ch.url === OFFICIAL_URL;
+        }
+
+        function channelLabel(ch) {
+          return ch.name.trim() || TYPES[ch.type - 1][1];
+        }
+
+        function syncFromDom() {
+          if (!$("editName")) return;
+          var ch = channels[active];
+          var wasOfficial = officialBark(ch);
+          ch.enabled = $("editEnabled").checked;
+          ch.type = Number($("editType").value);
+          ch.name = $("editName").value;
+          ch.url = $("editUrl").value;
+          if (officialBark(ch)) {
+            if (wasOfficial) {
+              ch.key1 = $("barkTitleInput").value;
+              ch.barkDraft = $("barkDeviceKey").value;
+              ch.barkGroup = $("barkGroup").value;
+              ch.barkTtl = $("barkTtl").validity.badInput ? "invalid" : $("barkTtl").value;
+            } else $("barkTitleInput").value = ch.key1;
+          } else {
+            if (wasOfficial) {
+              ch.barkDraft = "";
+              ch.hasBarkDeviceKey = false;
+              ch.oldIndex = null;
+              $("barkStatus").textContent = "未保存密钥";
+              $("barkDeviceKey").value = "";
+              $("key1").value = ch.key1;
+            }
+            ch.key1 = $("key1").value;
+          }
+          ch.key2 = $("key2").value;
+          ch.customBody = $("editBody").value;
+          ch.retryOnFail = $("editRetry").checked;
+        }
+
+        function renderPicker(focus) {
+          $("channelPicker").innerHTML = channels.map(function (ch, i) {
+            return '<label><input type="radio" name="channelChoice" data-index="' + i + '"' +
+              (i === active ? ' checked' : '') + ' aria-controls="channelEditor" />' +
+              '<span class="channel-chip"><b>' + (i + 1) + '. ' + SMSF.esc(channelLabel(ch)) + '</b>' +
+              '<span class="pill' + (ch.enabled ? ' ok' : '') + '">' + (ch.enabled ? "已启用" : "已停用") + '</span></span></label>';
+          }).join("");
+          $("addPushBtn").disabled = channels.length >= MAX_PUSH;
+          $("channelCountHint").textContent = channels.length + " / " + MAX_PUSH;
+          if (focus) $("channelPicker").querySelector("input:checked").focus();
+        }
+
+        function refreshChip() {
+          var chip = $("channelPicker").querySelector("input:checked").nextElementSibling;
+          chip.firstElementChild.textContent = (active + 1) + ". " + channelLabel(channels[active]);
+          var badge = chip.lastElementChild;
+          badge.textContent = channels[active].enabled ? "已启用" : "已停用";
+          badge.className = channels[active].enabled ? "pill ok" : "pill";
+        }
+
+        function renderEditor() {
+          var ch = channels[active];
+          var box = $("channelEditor");
+          box.innerHTML = '<div class="card-head"><h2 id="editorTitle">通道 ' + (active + 1) + ' 配置</h2>' +
+            '<div class="row"><label class="row" style="margin:0"><input type="checkbox" id="editEnabled"' +
+            (ch.enabled ? ' checked' : '') + ' />启用通道</label>' +
+            (channels.length > 1 ? '<button class="ui-btn btn-ghost btn-small" type="button" id="removeChannel">删除通道</button>' : '') +
+            '</div></div>' +
+            '<div class="field-row"><div>' +
+              '<label for="editName">名称（可选）</label>' +
+              '<input class="ui-input" id="editName" type="text" maxlength="32" value="' + SMSF.esc(ch.name) + '" />' +
+            '</div><div><label for="editType">推送类型</label><select class="ui-input" id="editType">' +
+            TYPES.map(function (t) {
+              return '<option value="' + t[0] + '"' + (t[0] === ch.type ? ' selected' : '') + '>' + t[1] + '</option>';
+            }).join("") + '</select></div></div>' +
+            '<div class="form-group" style="margin-top:10px"><label id="urlLabel" for="editUrl">目标地址</label>' +
+            '<input class="ui-input" id="editUrl" type="text" value="' + SMSF.esc(ch.url) + '" spellcheck="false" />' +
+            '<button class="ui-btn btn-ghost btn-small" type="button" id="useOfficial" style="margin-top:6px" hidden>使用 Bark 官方地址</button></div>' +
+            '<div id="barkOfficial" aria-labelledby="barkTitle" hidden>' +
+              '<div class="card-head"><h3 id="barkTitle">此通道的 Bark 设置</h3>' +
+                '<span id="barkStatus" class="pill"></span></div>' +
+              '<label for="barkDeviceKey">设备密钥（Device Key）</label>' +
+              '<input class="ui-input" id="barkDeviceKey" type="password" autocomplete="new-password" spellcheck="false" />' +
+              '<p class="hint">每个官方 Bark 通道都独立配置，留空不会更换该通道已保存的密钥。</p>' +
+              '<details id="barkAdvanced"><summary>高级设置（可选）</summary><div class="details-body">' +
+                '<label for="barkTitleInput">标题</label><input class="ui-input" id="barkTitleInput" type="text" maxlength="128" />' +
+                '<div class="field-row"><div><label for="barkGroup">分组</label>' +
+                '<input class="ui-input" id="barkGroup" type="text" maxlength="32" placeholder="例如 LinkHub" /></div>' +
+                '<div><label for="barkTtl">归档有效期（秒）</label>' +
+                '<input class="ui-input" id="barkTtl" type="number" min="0" max="2592000" step="1" placeholder="不过期（留空或 0）" />' +
+                '<p class="hint">仅控制 Bark 归档的自动过期，不影响通知投递。</p></div></div>' +
+              '</div></details>' +
+              '<div class="actions"><button class="ui-btn btn-ghost btn-small" type="button" id="duplicateBark">复制为新 Bark 通道</button></div>' +
+            '</div>' +
+            '<div class="field-row" id="extra">' +
+              '<div class="form-group"><label id="key1label" for="key1">参数 1</label>' +
+              '<input class="ui-input" id="key1" type="text" value="' + SMSF.esc(ch.key1) + '" /></div>' +
+              '<div class="form-group" id="key2group"><label id="key2label" for="key2">参数 2</label>' +
+              '<input class="ui-input" id="key2" type="text" value="' + SMSF.esc(ch.key2) + '" /></div>' +
+            '</div>' +
+            '<div class="form-group"><label for="editBody">自定义消息格式（可选）</label>' +
+              '<textarea class="ui-input" id="editBody" maxlength="512" placeholder="留空使用内置默认格式">' +
+                SMSF.esc(ch.customBody) + '</textarea></div>' +
+            '<label class="check-row"><input type="checkbox" id="editRetry"' + (ch.retryOnFail ? ' checked' : '') + ' />' +
+              '<span>失败后加入重试队列</span></label>' +
+            '<div class="push-type-hint" id="typeHint"></div>' +
+            '<div class="push-test"><div class="actions">' +
+              '<button class="ui-btn btn-blue btn-small" id="testChannel" type="button">发送测试通知</button>' +
+              '<span class="hint" id="testHint"></span></div>' +
+              '<div class="notice" id="testResult" role="status" hidden></div></div>';
+          $("barkTitleInput").value = ch.key1;
+          $("barkDeviceKey").value = ch.barkDraft;
+          $("barkGroup").value = ch.barkGroup;
+          $("barkTtl").value = ch.barkTtl;
+          box.hidden = false;
+          updateTypeHint();
+          renderTest();
+        }
+
+        function placeBark() {
+          var useOfficial = $("useOfficial"), ch = channels[active];
+          if (!useOfficial) return;
+          var official = officialBark(ch);
+          useOfficial.hidden = ch.type !== 2 || official;
+          $("barkOfficial").hidden = !official;
+          $("duplicateBark").disabled = channels.length >= MAX_PUSH;
+          if (ch.type === 2) $("extra").style.display = official ? "none" : "grid";
+          $("barkStatus").textContent = ch.hasBarkDeviceKey ? "密钥已保存" : "未保存密钥";
+          $("barkStatus").className = ch.hasBarkDeviceKey ? "pill ok" : "pill warn";
+          $("barkDeviceKey").placeholder = ch.hasBarkDeviceKey ? "留空保留此通道的密钥" : "输入这台设备的 Bark Device Key";
+        }
+
+        function updateTypeHint() {
+          var type = Number($("editType").value);
+          var urlLabel = $("urlLabel"), urlInput = $("editUrl");
+          var extra = $("extra"), key2group = $("key2group");
+          var key1label = $("key1label"), key2label = $("key2label");
+          var key1 = $("key1"), key2 = $("key2"), hint = $("typeHint");
+          key1.type = [4, 5, 6, 8, 9, 11].includes(type) ? "password" : "text";
+          key2.type = type === 10 ? "password" : "text";
+          key1.autocomplete = key2.autocomplete = "off";
+          urlInput.inputMode = type === 12 ? "tel" : "url";
+          placeBark();
+
+          urlLabel.textContent = "Webhook URL";
+          urlInput.placeholder = "https://...";
+          extra.style.display = "none";
+          key2group.style.display = "none";
+          key1label.textContent = "参数 1";
+          key2label.textContent = "参数 2";
+          key1.placeholder = "";
+          key2.placeholder = "";
+
+          if (type === 1) {
+            hint.innerHTML = "<b>POST JSON：</b>未填自定义格式时发送 <code>{\"sender\":\"号码\",\"message\":\"正文\",\"timestamp\":\"时间\"}</code>。";
+          } else if (type === 2) {
+            urlLabel.textContent = "Bark 推送 URL";
+            urlInput.placeholder = "https://api.day.app/push";
+            extra.style.display = "grid";
+            key1label.textContent = "标题（可选）";
+            key1.placeholder = "留空使用发送者号码";
+            hint.innerHTML = "<b>Bark：</b>官方通道使用各自的设备密钥；兼容地址不使用官方密钥。";
+            placeBark();
+          } else if (type === 3) {
+            urlLabel.textContent = "目标 URL";
+            hint.innerHTML = "<b>GET 请求：</b>自动追加 <code>sender</code>、<code>message</code>、<code>timestamp</code> 查询参数。";
+          } else if (type === 4) {
+            urlLabel.textContent = "钉钉 Webhook URL";
+            extra.style.display = "grid";
+            key1label.textContent = "加签 Secret（可选）";
+            key1.placeholder = "SEC...";
+            hint.innerHTML = "<b>钉钉机器人：</b>填写 Webhook 地址；启用加签时填写 Secret。";
+          } else if (type === 5) {
+            urlLabel.textContent = "接口地址（可选）";
+            urlInput.placeholder = "默认 http://www.pushplus.plus/send";
+            extra.style.display = "grid";
+            key1label.textContent = "Token";
+            key1.placeholder = "PushPlus Token";
+            key2group.style.display = "block";
+            key2label.textContent = "发送渠道";
+            key2.placeholder = "wechat / extension / app";
+            hint.innerHTML = "<b>PushPlus：</b>填写 Token；URL 可留空使用默认接口。";
+          } else if (type === 6) {
+            urlLabel.textContent = "接口地址（可选）";
+            urlInput.placeholder = "留空使用 Server酱默认地址";
+            extra.style.display = "grid";
+            key1label.textContent = "SendKey";
+            key1.placeholder = "SCT...";
+            hint.innerHTML = "<b>Server酱：</b>填写 SendKey；URL 可留空使用默认接口。";
+          } else if (type === 7) {
+            urlLabel.textContent = "目标 URL";
+            hint.innerHTML = "<b>POST 原文：</b>把自定义消息格式的渲染结果直接作为请求体发送；未填写时发送空 body。";
+          } else if (type === 8) {
+            urlLabel.textContent = "飞书 Webhook URL";
+            extra.style.display = "grid";
+            key1label.textContent = "签名密钥（可选）";
+            key1.placeholder = "签名密钥";
+            hint.innerHTML = "<b>飞书机器人：</b>填写 Webhook 地址；开启签名校验时填写密钥。";
+          } else if (type === 9) {
+            urlLabel.textContent = "Gotify 服务地址";
+            urlInput.placeholder = "https://gotify.example.com";
+            extra.style.display = "grid";
+            key1label.textContent = "应用 Token";
+            key1.placeholder = "A...";
+            hint.innerHTML = "<b>Gotify：</b>填写服务器根地址与应用 Token。";
+          } else if (type === 10) {
+            urlLabel.textContent = "Bot API 地址（可选）";
+            urlInput.placeholder = "默认 https://api.telegram.org";
+            extra.style.display = "grid";
+            key2group.style.display = "block";
+            key1label.textContent = "Chat ID";
+            key1.placeholder = "123456789";
+            key2label.textContent = "Bot Token";
+            key2.placeholder = "12345678:ABC...";
+            hint.innerHTML = "<b>Telegram Bot：</b>填写 Chat ID 与 Bot Token。";
+          } else if (type === 11) {
+            urlLabel.textContent = "企业微信 Webhook URL";
+            extra.style.display = "grid";
+            key1label.textContent = "签名密钥（可选）";
+            key1.placeholder = "留空不签名";
+            hint.innerHTML = "<b>企业微信机器人：</b>填写 Webhook 地址，需要签名时填写密钥。";
+          } else if (type === 12) {
+            urlLabel.textContent = "目标手机号";
+            urlInput.placeholder = "+12025550102";
+            hint.innerHTML = "<b>SMS 短信备份：</b>通过板载 SIM 卡向目标号码发送转发内容。";
+          } else {
+            hint.textContent = "";
+          }
+        }
+
+        function selectChannel(next, focus) {
+          active = next;
+          renderPicker(focus);
+          renderEditor();
+        }
+
+        function renderTest() {
+          var btn = $("testChannel");
+          var ch = channels[active];
+          if (!btn || !ch) return;
+          var sms = ch.type === 12;
+          var needsSave = !pushRevision || dirty || active >= savedCount;
+          var recent = !dirty && active < savedCount && testResults.get(ch);
+          btn.hidden = sms;
+          var missingKey = officialBark(ch) && !ch.hasBarkDeviceKey;
+          btn.disabled = sms || needsSave || !ch.enabled || missingKey || testBusy;
+          btn.textContent = testBusy && recent && recent.kind === "info" ? "测试中…" : "发送测试通知";
+          $("testHint").textContent = sms ? "SMS 备份不参与测试，避免产生短信费用。"
+            : !pushRevision ? "请重新加载推送配置，再发送测试。"
+              : needsSave ? "请先保存推送配置，再发送测试。"
+              : !ch.enabled ? "请先启用并保存此通道。"
+                : missingKey ? "此通道没有已保存的 Bark 密钥。"
+                : "通过当前已保存的通道发送一条 LinkHub 测试通知，不含短信内容。";
+          var result = $("testResult");
+          result.hidden = !recent;
+          if (recent) SMSF.notice(result, recent.kind, recent.text);
+        }
+
+        function setTestResult(ch, kind, text) {
+          testResults.set(ch, { kind: kind, text: text });
+          renderTest();
+        }
+
+        function pauseTest(ms) {
+          return new Promise(function (resolve) { setTimeout(resolve, ms); });
+        }
+
+        async function testCurrentChannel() {
+          var ch = channels[active];
+          if (!ch || ch.type === 12 || !ch.enabled || (officialBark(ch) && !ch.hasBarkDeviceKey) || !pushRevision || dirty || active >= savedCount || testBusy || $("configFields").disabled) return;
+          var previous = testResults.get(ch);
+          if (previous && previous.kind === "warn" &&
+              !confirm("上次测试结果未确认，可能已发送。确定再发一条测试通知？")) return;
+          var index = active;
+          testBusy = true;
+          $("saveBtn").disabled = true;
+          setTestResult(ch, "info", "正在请求测试，尚未确认服务响应。");
+          try {
+            var abort = new AbortController();
+            var timer = setTimeout(function () { abort.abort(); }, 8000);
+            var current;
+            try {
+              current = await SMSF.api("/api/push/test", {
+                method: "POST",
+                signal: abort.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ index: index, revision: pushRevision })
+              });
+            } finally {
+              clearTimeout(timer);
+            }
+            var id = current.id;
+            if (!id) throw new Error("missing status id");
+            var deadline = Date.now() + 45000;
+            while (current.state === "queued" || current.state === "running") {
+              if (Date.now() > deadline) throw new Error("status deadline");
+              await pauseTest(800);
+              try {
+                current = await SMSF.read("/api/push/test?id=" + encodeURIComponent(id));
+                if (String(current.id) !== String(id)) throw new Error("status id mismatch");
+              } catch (e) {
+                if (Date.now() > deadline) throw e;
+                current = { state: "running" };
+              }
+            }
+            if (current.state === "accepted") {
+              setTestResult(ch, "ok", "推送接口已受理测试。是否收到，请以手机或接收端为准。");
+            } else if (current.state === "failed") {
+              setTestResult(ch, "err", "测试失败，服务未确认受理。请检查网络及通道配置。");
+            } else {
+              throw new Error("unknown state");
+            }
+          } catch (e) {
+            // Never render transport/provider errors: they can include tokenized URLs.
+            if (/stale_config|重新加载|已被修改/.test(e.message || "")) {
+              setTestResult(ch, "err", "推送配置已变化。请重新加载后再测试。");
+              pushRevision = 0;
+            } else setTestResult(ch, "warn", "未确认测试结果，可能已发送。请先检查接收端，页面不会自动重发。");
+          } finally {
+            testBusy = false;
+            $("saveBtn").disabled = false;
+            renderTest();
+          }
+        }
+
+        function channelIsValid(ch) {
+          if (!ch.enabled) return true;
+          var url = ch.url.trim(), key1 = ch.key1.trim(), key2 = ch.key2.trim();
+          if (officialBark(ch) && !ch.hasBarkDeviceKey && !ch.barkDraft.trim()) return false;
+          if ([1, 2, 3, 4, 7, 8, 11, 12].includes(ch.type)) return !!url;
+          if (ch.type === 5 || ch.type === 6) return !!key1;
+          if (ch.type === 9) return !!(url && key1);
+          if (ch.type === 10) return !!(key1 && key2);
+          return false;
+        }
+
+        function configPayload() {
+          var fd = new FormData();
+          fd.append("pushStrategy", $("pushForm").querySelector("[name=pushStrategy]:checked").value);
+          fd.append("pushCount", String(channels.length));
+          fd.append("pushRevision", String(pushRevision));
+          channels.forEach(function (ch, i) {
+            var key = "push" + i;
+            if (ch.enabled) fd.append(key + "en", "1");
+            if (ch.retryOnFail) fd.append(key + "retry", "1");
+            fd.append(key + "type", String(ch.type));
+            fd.append(key + "name", ch.name);
+            fd.append(key + "url", ch.url);
+            fd.append(key + "key1", ch.key1);
+            fd.append(key + "key2", ch.key2);
+            fd.append(key + "body", ch.customBody);
+            if (ch.oldIndex !== null) fd.append(key + "oldIndex", String(ch.oldIndex));
+            if (officialBark(ch)) {
+              if (ch.barkDraft.trim()) fd.append(key + "barkDeviceKey", ch.barkDraft.trim());
+              fd.append(key + "barkGroup", ch.barkGroup);
+              fd.append(key + "barkTtl", ch.barkTtl || "0");
+            }
+          });
+          return fd;
+        }
+
+        async function savePush(event) {
+          event.preventDefault();
+          if (!pushRevision || $("configFields").disabled || $("saveBtn").disabled) return;
+          syncFromDom();
+          var invalid = channels.findIndex(function (ch) { return !channelIsValid(ch); });
+          if (invalid >= 0) {
+            selectChannel(invalid, true);
+            SMSF.notice("saveResult", "err", "通道 " + (invalid + 1) + " 已启用，请补全必填配置。");
+            return;
+          }
+          var badTtl = channels.findIndex(function (ch) {
+            return officialBark(ch) && ch.barkTtl !== "" &&
+              (!/^\d+$/.test(ch.barkTtl) || Number(ch.barkTtl) > 2592000);
+          });
+          if (badTtl >= 0) {
+            selectChannel(badTtl, false);
+            $("barkAdvanced").open = true;
+            $("barkTtl").focus();
+            SMSF.notice("saveResult", "err", "通道 " + (badTtl + 1) + " 的 Bark 有效期需要为 0 至 2592000 秒的整数。");
+            return;
+          }
+          var fd = configPayload();
+          var btn = $("saveBtn");
+          $("configFields").disabled = $("reloadBtn").disabled = true;
+          btn.textContent = "保存中…";
+          $("saveResult").style.display = "none";
+          try {
+            var d = await SMSF.api("/api/save", { method: "POST", body: fd });
+            channels.forEach(function (ch) { ch.barkDraft = ""; });
+            $("barkDeviceKey").value = "";
+            await loadConfig(active, true);
+            SMSF.notice("saveResult", pushRevision ? "ok" : "warn", pushRevision ?
+              "推送配置已保存" : "设备已确认保存，但未能重新读取配置。重新加载后才能测试。");
+          } catch (e) {
+            if (/stale_config|重新加载|已被修改/.test(e.message || "")) {
+              pushRevision = 0;
+              SMSF.notice("saveResult", "err", "推送配置已变化。请重新加载后再编辑或保存。");
+            } else SMSF.notice("saveResult", "err", "保存失败，请检查通道配置后重试。");
+          } finally {
+            $("configFields").disabled = !pushRevision;
+            $("reloadBtn").disabled = false;
+            btn.textContent = "保存推送配置";
+            renderTest();
+          }
+        }
+
+        async function loadConfig(preferredIndex, keepSaveResult) {
+          $("configFields").disabled = $("reloadBtn").disabled = true;
+          pushRevision = 0;
+          if (!keepSaveResult) $("saveResult").style.display = "none";
+          SMSF.notice("loadError", "info", "正在读取推送配置…");
+          try {
+            var cfg = await SMSF.read("/api/config/detail?scope=push");
+            if (!Number.isInteger(cfg.pushRevision) || cfg.pushRevision <= 0 || cfg.pushRevision > 0xffffffff || !Array.isArray(cfg.pushChannels) || cfg.pushChannels.length > MAX_PUSH ||
+                (cfg.pushCount != null && cfg.pushCount !== cfg.pushChannels.length) ||
+                cfg.pushChannels.some(function (ch) {
+                  return !ch || !Number.isInteger(+ch.type) || ch.type < 1 || ch.type > TYPES.length;
+                })) throw new Error("配置不完整或含不支持的通道类型");
+            $("pushForm").querySelector('[name="pushStrategy"][value="' + (Number(cfg.pushStrategy) === 1 ? 1 : 0) + '"]').checked = true;
+            channels.forEach(function (ch) { ch.barkDraft = ""; });
+            channels = cfg.pushChannels.map(function (ch, i) {
+              return Object.assign(newChannel(Number(ch.type)), {
+                enabled: !!ch.enabled, name: ch.name || "", url: ch.url || "",
+                key1: ch.key1 || "", key2: ch.key2 || "", customBody: ch.customBody || "",
+                retryOnFail: !!ch.retryOnFail, oldIndex: i,
+                hasBarkDeviceKey: ch.hasBarkDeviceKey === true,
+                barkGroup: typeof ch.barkGroup === "string" ? ch.barkGroup : "",
+                barkTtl: ch.barkTtl ? String(ch.barkTtl) : ""
+              });
+            });
+            pushRevision = cfg.pushRevision;
+            savedCount = channels.length;
+            testResults.clear();
+            if (!channels.length) channels.push(newChannel());
+            selectChannel(Math.min(preferredIndex || 0, channels.length - 1), false);
+            $("loadError").style.display = "none";
+            $("configFields").disabled = false;
+            dirty = false;
+            renderTest();
+          } catch (e) {
+            SMSF.notice("loadError", "err", "推送配置未载入，已暂停编辑：" + e.message);
+          } finally {
+            $("reloadBtn").disabled = false;
+          }
+        }
+
+        $("channelPicker").addEventListener("change", function (e) {
+          if (!e.target.matches("[data-index]")) return;
+          syncFromDom();
+          selectChannel(Number(e.target.dataset.index), true);
+        });
+        $("channelEditor").addEventListener("input", function (e) {
+          syncFromDom();
+          refreshChip();
+          if (e.target.id === "editType") updateTypeHint();
+          else if (e.target.id === "editUrl") placeBark();
+        });
+        $("channelEditor").addEventListener("click", function (e) {
+          if (e.target.id === "testChannel") {
+            testCurrentChannel();
+          } else if (e.target.id === "useOfficial") {
+            $("editUrl").value = OFFICIAL_URL;
+            syncFromDom();
+            placeBark();
+            $("editUrl").focus();
+            dirty = true;
+            renderTest();
+          } else if (e.target.id === "duplicateBark" && channels.length < MAX_PUSH && officialBark(channels[active])) {
+            syncFromDom();
+            var source = channels[active];
+            var copy = newChannel(2);
+            copy.name = (channelLabel(source).slice(0, 28) + " 副本");
+            copy.key1 = source.key1;
+            copy.barkGroup = source.barkGroup;
+            channels.push(copy);
+            dirty = true;
+            selectChannel(channels.length - 1, false);
+            $("barkDeviceKey").focus();
+          } else if (e.target.id === "removeChannel" && channels.length > 1 &&
+                     confirm("删除通道「" + channelLabel(channels[active]) + "」？保存后生效。")) {
+            channels.splice(active, 1);
+            selectChannel(Math.min(active, channels.length - 1), true);
+            dirty = true;
+            renderTest();
+          }
+        });
+        $("addPushBtn").addEventListener("click", function () {
+          if (channels.length >= MAX_PUSH) return;
+          syncFromDom();
+          channels.push(newChannel());
+          selectChannel(channels.length - 1, false);
+          $("editName").focus();
+          dirty = true;
+          renderTest();
+        });
+        $("pushForm").addEventListener("input", function (e) {
+          if (!e.target.matches("[name=channelChoice]")) {
+            dirty = true;
+            renderTest();
+          }
+        });
+        $("reloadBtn").addEventListener("click", function () {
+          if (!dirty || confirm("放弃未保存的推送配置并重新加载？")) loadConfig();
+        });
+        window.addEventListener("pagehide", function () {
+          channels.forEach(function (ch) { ch.barkDraft = ""; });
+          if ($("barkDeviceKey")) $("barkDeviceKey").value = "";
+        });
+        $("pushForm").noValidate = true;
+        $("pushForm").addEventListener("submit", savePush);
+        loadConfig();
+      })();
+    </script>
+  </body>
+</html>

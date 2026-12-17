@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agents · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <style>
+      .agent-address { background: var(--brand-soft); border-color: #bfd6c7; padding: 16px; }
+      .agent-address-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .agent-address-top > div { min-width: 0; }
+      .agent-address-code { display: block; margin-top: 4px; color: var(--brand-d); font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; overflow-wrap: anywhere; }
+      .agent-address-meta { display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 4px; align-items: baseline; border-top: 1px solid #cddfd3; margin-top: 12px; padding-top: 8px; }
+      .agent-address-meta code { overflow-wrap: anywhere; }
+      .agent-address-meta a { color: var(--brand-d); text-underline-offset: 3px; }
+      .agent-address-status { margin-top: 8px; }
+      .agent-address-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .agent-handoff { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; padding: 12px; }
+      .agent-handoff-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .agent-handoff-top h2 { margin: 0; }
+      .agent-handoff-top p { margin: 4px 0 0; }
+      .agent-handoff details { margin-top: 8px; }
+      @media (max-width: 520px) {
+        .agent-address-code { font-size: 1.25rem; line-height: 1.75rem; }
+      }
+      #probeState[data-error="true"] { color: #a6261d; }
+    </style>
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="section-flow">
+        <section class="card agent-address" id="connectionBanner" aria-labelledby="connectionTitle">
+          <div class="agent-address-top">
+            <div>
+              <div class="eyebrow">LinkHub · Agents</div>
+              <h1 id="connectionTitle">连接地址</h1>
+              <code class="agent-address-code" id="probeWeb"></code>
+            </div>
+            <div class="agent-address-actions">
+              <button class="ui-btn btn-ghost btn-small" id="copyConnection" type="button">复制连接地址</button>
+              <button class="ui-btn btn-ghost btn-small" id="probeBtn" type="button">重新探测</button>
+            </div>
+          </div>
+          <div class="agent-address-meta">
+            <span class="hint">API 基址 <code id="probeApi"></code></span>
+            <a id="skillLink" href="#" target="_blank" rel="noopener">查看 SKILL.md</a>
+            <a id="skillDl" href="#" download="SKILL.md">下载</a>
+            <button class="ui-btn btn-ghost btn-small" id="copySkillUrl" type="button">复制 Skill 地址</button>
+          </div>
+          <div class="hint agent-address-status">
+            <span id="probeState" role="status"></span>
+            <span id="probeHint">Agent 必须能访问此局域网地址。</span>
+            <span id="bannerCopyState" role="status"></span>
+          </div>
+          <div class="agent-handoff">
+            <div class="agent-handoff-top">
+              <div>
+                <h2>交给 Agent</h2>
+                <p class="hint">提示词包含设备、API 和 Skill 地址，让 Agent 直接使用 HTTP，不含密钥。</p>
+              </div>
+              <button class="ui-btn btn-primary" id="copyPrompt" type="button">复制给 Agent</button>
+            </div>
+            <span class="hint" id="copyState" role="status"></span>
+            <details>
+              <summary>预览完整提示词</summary>
+              <div class="details-body">
+                <textarea aria-label="Agent 连接提示词" class="ui-input prompt-box" id="promptBox" readonly></textarea>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <div class="layout-pairs">
+          <section class="card" id="keyFormCard">
+            <div class="row between">
+              <h2 id="keyFormTitle">新建 API Key</h2>
+              <span class="hint" id="keyLimitHint"></span>
+            </div>
+            <p class="hint">勾选 Agent 需要的权限，生成后把 Key 复制到运行环境的密钥设置，不要粘到对话里。</p>
+            <label class="field" for="keyName">名称</label>
+            <input class="ui-input" id="keyName" type="text" maxlength="32" placeholder="例如：短信助手" />
+            <div class="field">权限</div>
+            <div class="scope-row">
+              <label><input type="checkbox" id="scDevice" checked /> device.read</label>
+              <label><input type="checkbox" id="scRead" checked /> sms.read</label>
+              <label><input type="checkbox" id="scSend" /> sms.send</label>
+              <label><input type="checkbox" id="scConfigRead" /> config.read</label>
+              <label><input type="checkbox" id="scConfigWrite" /> config.write</label>
+              <label><input type="checkbox" id="scConfigNotify" /> config.notify</label>
+            </div>
+            <span class="hint">配置权限默认关闭；config.notify 可更换官方 Bark / Telegram 接收方，只给信任的 Agent。</span>
+            <div class="row" style="margin-top:8px">
+              <button class="ui-btn btn-primary" id="keySubmit" type="button">生成 Key</button>
+              <button class="ui-btn btn-ghost hidden" id="keyCancel" type="button">取消编辑</button>
+              <span class="hint hidden" id="editHint">修改名称与权限不会更换原密钥</span>
+            </div>
+            <div id="keyError" class="notice err" style="display:none"></div>
+            <div id="keyResult" style="display:none">
+              <div class="notice warn">Key 已生成，请立即复制保存。刷新或关闭本页后无法再次复制。</div>
+              <button class="ui-btn btn-ghost btn-small" id="copyKey" type="button">复制完整 Key</button>
+              <span class="hint" id="keyCopyState" style="margin-left:6px"></span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="row between">
+              <h2>已有 Key</h2>
+              <button class="ui-btn btn-ghost btn-small" id="refreshKeys" type="button">刷新</button>
+            </div>
+            <div id="keyList" class="msg-list" style="margin-top:7px">
+              <div class="empty">加载中…</div>
+            </div>
+            <div class="hint" style="margin-top:6px">最多保存 8 个有效 Key。已生成的密钥不会再次显示。可修改名称、权限或撤销。</div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var SCOPE_LABELS = {
+          "device.read": "device.read",
+          "sms.read": "sms.read",
+          "config.read": "config.read",
+          "config.write": "config.write",
+          "config.notify": "config.notify",
+          "sms.send": "sms.send"
+        };
+        var info = null;
+        var keys = [];
+        var currentSecret = "";
+        var lastCreatedId = "";
+        var editingId = "";
+        var probing = false;
+
+        function originAddress() {
+          return info && info.webUrl ? info.webUrl.replace(/\/+$/, "") : location.origin.replace(/\/+$/, "");
+        }
+
+        function skillUrl() {
+          return originAddress() + "/skills/esp32-sms-forwarder/SKILL.md";
+        }
+
+        function buildPrompt() {
+          var base = originAddress();
+          return [
+            "设备地址：" + base,
+            "API 基址：" + base + "/api/v1",
+            "Skill 说明：" + skillUrl(),
+            "",
+            "请用 HTTP GET 读取上面的 SKILL.md，再根据用户的任务直接调用 LinkHub HTTP API。先请求 GET " + base + "/api/v1/status 验证连接（需要 device.read）。",
+            "由用户在设备的 Agents 页生成所需权限的 Key，放入你的运行环境密钥设置 SMS_FORWARDER_API_KEY。调用 API 时发送 Authorization: Bearer <运行环境中的 Key>，不使用网页登录 Cookie。缺少 Key 或权限时，请用户在密钥设置或设备管理页配置，不要让用户把完整 Key 粘到对话里。",
+            "仅访问这台可信局域网设备并使用已授权权限。发送短信或修改设置前请先获得用户明确授权，禁止转发密钥到其他地址。"
+          ].join("\n");
+        }
+
+        function renderPrompt() {
+          $("promptBox").value = buildPrompt();
+        }
+
+        function setCopyState(text, isError, target) {
+          var el = $(target || "copyState");
+          el.textContent = text;
+          el.style.color = isError ? "#a6261d" : "#1f6b3b";
+          clearTimeout(el.copyTimer);
+          if (text) el.copyTimer = setTimeout(function () { el.textContent = ""; }, 3500);
+        }
+
+        function renderConnection() {
+          var base = originAddress();
+          $("probeWeb").textContent = base;
+          $("probeApi").textContent = base + "/api/v1";
+          var md = skillUrl();
+          $("skillLink").href = md;
+          $("skillDl").href = md;
+        }
+
+        function formatTime(ts) {
+          if (!ts || ts < 1000000000) return "设备未同步时间";
+          var d = new Date(ts * 1000);
+          return isNaN(d.getTime()) ? "-" : d.toLocaleString();
+        }
+
+        async function probe() {
+          if (probing) return;
+          probing = true;
+          $("probeBtn").disabled = true;
+          $("probeBtn").textContent = "探测中…";
+          $("probeState").textContent = "";
+          var started = performance.now();
+          try {
+            var d = await SMSF.read("/api/agents/info");
+            info = d;
+            renderConnection();
+            renderPrompt();
+
+            var controller = new AbortController();
+            var timer = setTimeout(function () { controller.abort(); }, 3500);
+            var r = await fetch("/api/health?t=" + Date.now(), { cache: "no-store", signal: controller.signal });
+            clearTimeout(timer);
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            var health = await r.json();
+            if (health.status !== "ok") throw new Error("健康检查未通过");
+            var ms = Math.round(performance.now() - started);
+            var state = $("probeState");
+            delete state.dataset.error;
+            state.textContent = "本页连通 · " + ms + " ms。";
+          } catch (e) {
+            var state = $("probeState");
+            state.dataset.error = "true";
+            state.textContent = "未能确认连通。";
+          } finally {
+            probing = false;
+            $("probeBtn").disabled = false;
+            $("probeBtn").textContent = "重新探测";
+          }
+        }
+
+        function showKeyError(msg) {
+          var el = $("keyError");
+          el.textContent = msg || "";
+          el.style.display = msg ? "block" : "none";
+        }
+
+        function renderKeys(list, maxKeys) {
+          keys = list || [];
+          $("keyLimitHint").textContent = "已保存 " + keys.length + " / " + maxKeys;
+          if (!keys.length) {
+            $("keyList").innerHTML = '<div class="empty">还没有 API Key</div>';
+            return;
+          }
+          $("keyList").innerHTML = keys.map(function (k) {
+            var scopes = (k.scopes || []).map(function (s) {
+              return '<span class="pill">' + SMSF.esc(SCOPE_LABELS[s] || s) + "</span>";
+            }).join("");
+            return (
+              '<article class="msg">' +
+              '<div class="msg-head"><span class="msg-addr">' + SMSF.esc(k.name) + "</span>" +
+              '<span class="pill">' + SMSF.esc(k.prefix) + "…</span>" +
+              '<span class="msg-meta">' + SMSF.esc(formatTime(k.createdAt)) + "</span></div>" +
+              '<div class="row" style="gap:5px">' + scopes +
+              '<span class="hint" style="margin-left:auto">ID ' + SMSF.esc(k.id) + "</span></div>" +
+              '<div class="msg-actions">' +
+              '<button class="ui-btn btn-ghost btn-small" data-action="edit" data-id="' +
+              SMSF.esc(k.id) + '" type="button">编辑</button> ' +
+              '<button class="ui-btn btn-danger btn-small" data-action="revoke" data-id="' +
+              SMSF.esc(k.id) + '" type="button">撤销</button>' +
+              "</div></article>"
+            );
+          }).join("");
+        }
+
+        async function loadKeys() {
+          $("refreshKeys").disabled = true;
+          try {
+            var d = await SMSF.api("/api/keys");
+            renderKeys(d.keys || [], d.maxKeys || 8);
+          } catch (e) {
+            $("keyList").innerHTML = '<div class="notice err">加载失败：' + SMSF.esc(e.message) + "</div>";
+          } finally {
+            $("refreshKeys").disabled = false;
+          }
+        }
+
+        function selectedScopes() {
+          var scopes = [];
+          if ($("scDevice").checked) scopes.push("device.read");
+          if ($("scRead").checked) scopes.push("sms.read");
+          if ($("scSend").checked) scopes.push("sms.send");
+          if ($("scConfigRead").checked) scopes.push("config.read");
+          if ($("scConfigWrite").checked) scopes.push("config.write");
+          if ($("scConfigNotify").checked) scopes.push("config.notify");
+          return scopes;
+        }
+
+        function setSelectedScopes(scopes) {
+          $("scDevice").checked = scopes.indexOf("device.read") >= 0;
+          $("scRead").checked = scopes.indexOf("sms.read") >= 0;
+          $("scSend").checked = scopes.indexOf("sms.send") >= 0;
+          $("scConfigRead").checked = scopes.indexOf("config.read") >= 0;
+          $("scConfigWrite").checked = scopes.indexOf("config.write") >= 0;
+          $("scConfigNotify").checked = scopes.indexOf("config.notify") >= 0;
+        }
+
+        function clearSecret() {
+          currentSecret = "";
+          lastCreatedId = "";
+          $("keyResult").style.display = "none";
+          $("keyCopyState").textContent = "";
+          renderPrompt();
+        }
+
+        function resetKeyForm() {
+          editingId = "";
+          $("keyName").value = "";
+          setSelectedScopes(["device.read", "sms.read"]);
+          $("keyFormTitle").textContent = "新建 API Key";
+          $("keySubmit").textContent = "生成 Key";
+          $("keyCancel").classList.add("hidden");
+          $("editHint").classList.add("hidden");
+          showKeyError("");
+        }
+
+        function startEdit(id) {
+          var k = keys.find(function (item) { return item.id === id; });
+          if (!k) return;
+          editingId = id;
+          $("keyName").value = k.name;
+          setSelectedScopes(k.scopes || []);
+          $("keyFormTitle").textContent = "编辑 API Key";
+          $("keySubmit").textContent = "保存修改";
+          $("keyCancel").classList.remove("hidden");
+          $("editHint").classList.remove("hidden");
+          showKeyError("");
+          $("keyFormCard").scrollIntoView({ block: "nearest" });
+          $("keyName").focus();
+        }
+
+        async function submitKey() {
+          var name = $("keyName").value.trim();
+          var scopes = selectedScopes();
+          if (!name) { showKeyError("请输入 Key 名称"); return; }
+          if (!scopes.length) { showKeyError("至少选择一项权限"); return; }
+          showKeyError("");
+          var btn = $("keySubmit");
+          btn.disabled = true;
+          btn.textContent = editingId ? "保存中…" : "生成中…";
+          try {
+            var url = editingId ? "/api/keys/" + encodeURIComponent(editingId) : "/api/keys";
+            var method = editingId ? "PUT" : "POST";
+            var d = await SMSF.api(url, {
+              method: method,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: name, scopes: scopes })
+            });
+            if (editingId) {
+              resetKeyForm();
+              setCopyState("✓ 已更新名称与权限，原密钥保持不变", false);
+            } else {
+              currentSecret = d.secret || "";
+              lastCreatedId = d.key && d.key.id ? d.key.id : "";
+              $("keyCopyState").textContent = "";
+              $("keyResult").style.display = "block";
+              $("keyName").value = "";
+              renderPrompt();
+            }
+            await loadKeys();
+          } catch (e) {
+            showKeyError((editingId ? "保存失败：" : "创建失败：") + e.message);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = editingId ? "保存修改" : "生成 Key";
+          }
+        }
+
+        async function revokeKey(id) {
+          var k = keys.find(function (item) { return item.id === id; });
+          if (!k) return;
+          if (!confirm("确认撤销 Key「" + k.name + "」？\n撤销后使用该 Key 的请求会立即返回 401。")) return;
+          try {
+            await SMSF.api("/api/keys?id=" + encodeURIComponent(id), { method: "DELETE" });
+            if (id === lastCreatedId) clearSecret();
+            if (id === editingId) resetKeyForm();
+            await loadKeys();
+            setCopyState("✓ Key 已撤销", false);
+          } catch (e) {
+            alert("撤销失败：" + e.message);
+          }
+        }
+
+        function copyText(text, label, target) {
+          SMSF.copy(text).then(function () {
+            setCopyState("✓ 已复制" + label, false, target);
+          }).catch(function () {
+            setCopyState("复制失败，请手动选择文本复制", true, target);
+          });
+        }
+
+        $("probeBtn").addEventListener("click", probe);
+        $("keySubmit").addEventListener("click", submitKey);
+        $("keyCancel").addEventListener("click", function () { resetKeyForm(); renderPrompt(); });
+        $("refreshKeys").addEventListener("click", loadKeys);
+        $("keyList").addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-action]");
+          if (!btn) return;
+          if (btn.dataset.action === "edit") startEdit(btn.dataset.id);
+          else revokeKey(btn.dataset.id);
+        });
+        $("copyPrompt").addEventListener("click", function () { copyText(buildPrompt(), "提示词"); });
+        $("copyConnection").addEventListener("click", function () { copyText(originAddress(), "连接地址", "bannerCopyState"); });
+        $("copySkillUrl").addEventListener("click", function () { copyText(skillUrl(), " Skill 地址", "bannerCopyState"); });
+        $("copyKey").addEventListener("click", function () {
+          if (!currentSecret) return;
+          SMSF.copy(currentSecret).then(function () {
+            $("keyCopyState").textContent = "✓ 已复制";
+          }).catch(function () {
+            $("keyCopyState").textContent = "复制失败，请手动选择";
+          });
+        });
+        window.addEventListener("pagehide", clearSecret);
+        window.addEventListener("pageshow", function (e) {
+          if (!e.persisted) return;
+          renderPrompt();
+          loadKeys();
+          probe();
+        });
+
+        renderConnection();
+        renderPrompt();
+        loadKeys();
+        probe();
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>登录 LinkHub</title>
+    <style>
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; background: #f2f6f4; color: #1f2c25; padding: 20px; font: 15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+      main { width: min(100%, 390px); border: 1px solid #d9e3dc; border-radius: 12px; background: #fff; padding: clamp(22px, 6vw, 32px); box-shadow: 0 14px 38px rgba(23,52,39,.07); }
+      .brand { font-size: 13px; font-weight: 800; color: #2f7d4f; letter-spacing: .035em; }
+      h1 { font-size: 25px; line-height: 1.25; margin: 5px 0 2px; }
+      p { margin: 0; }
+      .sub, .hint { color: #596b61; font-size: 13px; }
+      .sub { margin-bottom: 22px; }
+      label { display: block; margin-bottom: 5px; font-weight: 600; }
+      input:not([type=hidden]), button { font: inherit; min-height: 44px; border-radius: 7px; }
+      input:not([type=hidden]) { display: block; width: 100%; min-width: 0; border: 1px solid #bdccc2; padding: 9px 11px; background: #fff; color: #1f2c25; font-size: 16px; }
+      .field + .field { margin-top: 13px; }
+      button { color: #fff; background: #2c754a; border: 1px solid #2c754a; width: 100%; margin-top: 18px; font-weight: 700; cursor: pointer; }
+      button:hover { background: #235f3b; }
+      :focus-visible { outline: 3px solid #2f7d4f; outline-offset: 2px; }
+      .alert { padding: 9px 11px; margin-bottom: 14px; border: 1px solid #eed0cc; border-radius: 7px; background: #fff5f3; color: #812823; font-size: 13px; }
+      .hint { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e4ebe7; }
+    </style>
+  </head>
+  <body>
+    <main aria-labelledby="login-title">
+      <div class="brand">LinkHub</div>
+      <h1 id="login-title">登录控制台</h1>
+      <p class="sub">使用这台设备的管理账号登录。</p>
+      <p id="login-error" class="alert" role="alert" hidden></p>
+      <form id="login-form" method="post" action="/login" autocomplete="on">
+        <div class="field">
+          <label for="username">账号</label>
+          <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </div>
+        <input id="login-next" name="next" type="hidden" value="/" />
+        <button type="submit">登录</button>
+      </form>
+      <p class="hint">请只在可信局域网使用。HTTP 连接未加密。</p>
+    </main>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var allowed = ["/", "/push", "/mobile", "/wifi", "/sms", "/agents", "/tools/diagnostics", "/tools/ota", "/tools/maintenance", "/settings"];
+        var next = params.get("next");
+        if (allowed.indexOf(next) !== -1) document.getElementById("login-next").value = next;
+        var code = params.get("error");
+        var message = code === "invalid" ? "登录失败，请检查账号和密码后重试。" :
+          code === "rate" ? "登录尝试过于频繁，请稍后重试。" :
+          code === "unavailable" ? "设备暂时无法登录，请稍后重试。" : "";
+        if (message) {
+          var alert = document.getElementById("login-error");
+          alert.textContent = message;
+          alert.hidden = false;
+        }
+      })();
+    </script>
+  </body>
+</html>

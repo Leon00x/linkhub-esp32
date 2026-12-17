@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>短信 · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head"><h1>短信</h1></div>
+      <div class="stat-grid">
+        <div class="stat"><b id="statCount">-</b><span>历史条数</span></div>
+        <div class="stat"><b id="statUsed">-</b><span>LittleFS 已用</span></div>
+        <div class="stat"><b id="statFree">-</b><span>当前可用</span></div>
+        <div class="stat"><b id="statReserve">-</b><span>20% 保留线</span></div>
+      </div>
+      <div class="hint" id="storageHint" style="margin:-6px 0 14px"></div>
+
+      <div class="sms-layout">
+      <section class="card sms-compose" id="compose" aria-labelledby="composeTitle">
+        <h2 id="composeTitle">发送短信</h2>
+        <div class="sms-compose-fields">
+          <div class="sms-compose-recipient">
+            <label class="field" for="smsTo">目标号码</label>
+            <input class="ui-input" id="smsTo" type="text" inputmode="tel"
+                   autocomplete="tel" maxlength="25" placeholder="+12025550102" />
+          </div>
+          <div class="sms-compose-message">
+            <label class="field" for="smsText">短信正文</label>
+            <textarea class="ui-input" id="smsText" placeholder="输入短信内容…"></textarea>
+          </div>
+        </div>
+        <div class="sms-compose-actions">
+          <span class="hint" id="smsCount">0 字符 · GSM-7</span>
+          <button class="ui-btn btn-ghost" id="resizeSmsText" aria-controls="smsText"
+                  aria-expanded="false" type="button">扩大输入框</button>
+          <button class="ui-btn btn-primary" id="sendBtn" type="button">发送短信</button>
+        </div>
+        <div id="sendResult" class="notice" style="display:none" role="status"></div>
+      </section>
+
+      <div class="card">
+        <div class="row between">
+          <h2 id="smsHistoryTitle" style="margin:0">最近短信</h2>
+          <div class="row">
+            <select class="ui-input" id="dirFilter" aria-label="方向筛选">
+              <option value="all">全部</option>
+              <option value="inbound">收到</option>
+              <option value="outbound">已发送</option>
+            </select>
+            <button class="ui-btn btn-ghost" id="refreshBtn" type="button">
+              刷新
+            </button>
+          </div>
+        </div>
+        <div id="listError" class="notice err" style="display:none" role="status"></div>
+        <div id="smsList" class="msg-list sms-history-scroll" tabindex="0" role="region" aria-labelledby="smsHistoryTitle">
+          <div class="empty">加载中…</div>
+        </div>
+        <div class="row" style="justify-content:center;margin-top:10px">
+          <button
+            class="ui-btn btn-ghost"
+            id="loadMoreBtn"
+            type="button"
+            style="display:none"
+          >
+            加载更多
+          </button>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var messages = [];
+        var cursor = null;
+        var loading = false;
+        var busySend = false;
+        var readingHistory = false;
+        var currentFilter = $("dirFilter").value;
+
+        function countInfo(text) {
+          var chars = 0, units = 0, ucs2 = false;
+          for (var ch of text) {
+            var cp = ch.codePointAt(0);
+            chars++;
+            units += cp > 0xffff ? 2 : 1;
+            if (cp > 127) ucs2 = true;
+          }
+          var single = ucs2 ? 70 : 160;
+          var perPart = ucs2 ? 66 : 152;
+          var parts = units === 0 ? 0 : (units <= single ? 1 : Math.ceil(units / perPart));
+          return { chars: chars, units: units, enc: ucs2 ? "UCS-2" : "GSM-7", parts: parts };
+        }
+
+        function updateCount() {
+          var info = countInfo($("smsText").value);
+          if (!info.units) {
+            $("smsCount").textContent = "0 字符 · GSM-7";
+            return;
+          }
+          var partText = info.parts > 10
+            ? "超过 10 段上限"
+            : (info.parts + " 段");
+          $("smsCount").textContent = info.chars + " 字符 · " + info.enc + " · " + partText;
+        }
+
+        function showSendNotice(kind, text) {
+          var el = $("sendResult");
+          el.className = "notice " + kind;
+          el.textContent = text;
+          el.style.display = "block";
+        }
+
+        function renderStats(s) {
+          if (!s) return;
+          $("statCount").textContent = s.count;
+          $("statUsed").textContent = SMSF.fmtBytes(s.usedBytes) + " / " + SMSF.fmtBytes(s.totalBytes);
+          $("statFree").textContent = SMSF.fmtBytes(s.freeBytes);
+          $("statReserve").textContent = SMSF.fmtBytes(s.reserveBytes);
+          $("storageHint").textContent =
+            "已存入 " + SMSF.fmtBytes(s.smsBytes) +
+            "，剩余低于保留线时自动淘汰最旧短信 · " +
+            (s.canStore ? "当前可继续写入" : "当前空间不足");
+        }
+
+        function pills(m) {
+          var out = m.direction === "inbound"
+            ? '<span class="pill in">收到</span>'
+            : '<span class="pill out">发出</span>';
+          if (m.status === "failed") out += '<span class="pill fail">发送失败</span>';
+          if (m.flags && m.flags.blocked) out += '<span class="pill warn">黑名单</span>';
+          if (m.flags && m.flags.adminCommand) out += '<span class="pill warn">管理员命令</span>';
+          if (m.flags && m.flags.storedTruncated) out += '<span class="pill warn">已截断</span>';
+          return out;
+        }
+
+        function messageTime(m) {
+          var t = SMSF.smsTime(m);
+          var value = t.iso ? '<time datetime="' + SMSF.esc(t.iso) + '">' + SMSF.esc(t.text) + '</time>' :
+            SMSF.esc(t.text);
+          return SMSF.esc(t.label) + "：" + value + " · " + SMSF.esc(m.id);
+        }
+
+        function renderList() {
+          var box = $("smsList");
+          if (!messages.length) {
+            box.innerHTML = '<div class="empty">暂无短信记录</div>';
+            return;
+          }
+          box.innerHTML = messages.map(function (m) {
+            var body = SMSF.esc(m.body) + (m.truncated ? "…" : "");
+            var action = m.truncated
+              ? '<div class="msg-actions"><button class="ui-btn btn-ghost btn-small btn-expand" data-id="' +
+                SMSF.esc(m.id) + '" type="button">查看全文</button></div>'
+              : "";
+            return (
+              '<article class="msg ' + (m.direction === "inbound" ? "in" : "") +
+              '" data-id="' + SMSF.esc(m.id) + '">' +
+              '<div class="msg-head">' + pills(m) +
+              '<span class="msg-addr">' + SMSF.esc(m.address) + "</span>" +
+              '<span class="msg-meta">' + messageTime(m) + "</span></div>" +
+              '<div class="msg-body">' + body + "</div>" + action + "</article>"
+            );
+          }).join("");
+        }
+
+        async function loadSms(append) {
+          if (loading) return;
+          if (append && !cursor) return;
+          loading = true;
+          $("dirFilter").disabled = true;
+          $("refreshBtn").disabled = true;
+          $("loadMoreBtn").disabled = true;
+          try {
+            var qs = new URLSearchParams();
+            qs.set("direction", $("dirFilter").value);
+            qs.set("limit", "20");
+            if (append) qs.set("cursor", cursor);
+            var d = await SMSF.read("/api/sms?" + qs.toString());
+            var data = d.data;
+            if (!data || !Array.isArray(data.messages)) throw new Error("记录不完整");
+            $("listError").style.display = "none";
+            currentFilter = $("dirFilter").value;
+            readingHistory = append;
+            renderStats(data.storage);
+            messages = append ? messages.concat(data.messages) : data.messages;
+            cursor = data.nextCursor || null;
+            renderList();
+            $("loadMoreBtn").style.display = cursor ? "inline-flex" : "none";
+          } catch (e) {
+            $("dirFilter").value = currentFilter;
+            if (!messages.length) $("smsList").textContent = "";
+            SMSF.notice("listError", "err", "读取失败：" + e.message +
+              (messages.length ? "。已保留上次结果。" : "。请点击刷新重试。"));
+          } finally {
+            loading = false;
+            $("dirFilter").disabled = false;
+            $("refreshBtn").disabled = false;
+            $("loadMoreBtn").disabled = false;
+          }
+        }
+
+        async function sendSms() {
+          if (busySend) return;
+          var to = $("smsTo").value.trim();
+          var text = $("smsText").value;
+          if (!to || !text.trim()) {
+            showSendNotice("err", "请填写目标号码和短信正文");
+            return;
+          }
+          var info = countInfo(text);
+          if (info.parts > 10) {
+            showSendNotice("err", "短信超过 10 段上限，请缩短内容");
+            return;
+          }
+          busySend = true;
+          $("sendBtn").disabled = true;
+          $("sendBtn").textContent = "发送中…";
+          showSendNotice("info", "正在通过模组发送，请稍候…");
+          try {
+            var d = await SMSF.api("/api/sms/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ to: to, text: text })
+            });
+            var r = d.data;
+            var msg = "已发送（" + r.parts + " 段）";
+            if (r.persisted) msg += "，已保存到历史 · ID " + r.id;
+            else msg += "，但未写入历史：" + (r.warning || "存储空间不足");
+            showSendNotice(r.persisted ? "ok" : "warn", msg);
+            $("smsText").value = "";
+            updateCount();
+            await loadSms(false);
+          } catch (e) {
+            showSendNotice("err", "发送未完成：" + e.message);
+          } finally {
+            busySend = false;
+            $("sendBtn").disabled = false;
+            $("sendBtn").textContent = "发送短信";
+          }
+        }
+
+        async function expandMessage(id, btn) {
+          if (loading) return;
+          var message = messages.find(function (m) { return String(m.id) === id; });
+          if (!message) return;
+          readingHistory = true;
+          btn.disabled = true;
+          btn.textContent = "读取中…";
+          try {
+            var d = await SMSF.read("/api/sms/" + encodeURIComponent(id));
+            var m = d.data;
+            if (!m || typeof m.body !== "string") throw new Error("内容不完整");
+            // Keep expanded text through pagination without storing it beyond this page.
+            message.body = m.body + (m.flags && m.flags.storedTruncated ? "…（存储时已截断）" : "");
+            message.truncated = false;
+            if (m.storedAt != null) message.storedAt = m.storedAt;
+            if (m.timestamp != null) message.timestamp = m.timestamp;
+            if (m.status != null) message.status = m.status;
+            if (!btn.isConnected) {
+              if (messages.includes(message)) renderList();
+              return;
+            }
+            var article = btn.closest(".msg");
+            article.querySelector(".msg-body").textContent = message.body;
+            article.querySelector(".msg-meta").innerHTML = messageTime(message);
+            btn.remove();
+          } catch (e) {
+            btn.disabled = false;
+            btn.textContent = "加载失败，重试";
+          }
+        }
+
+        $("resizeSmsText").addEventListener("click", function () {
+          var expanded = this.getAttribute("aria-expanded") !== "true";
+          var editor = $("smsText");
+          editor.style.height = "";
+          editor.classList.toggle("sms-text-expanded", expanded);
+          this.setAttribute("aria-expanded", String(expanded));
+          this.textContent = expanded ? "恢复输入框" : "扩大输入框";
+        });
+        $("smsText").addEventListener("input", updateCount);
+        $("sendBtn").addEventListener("click", sendSms);
+        $("refreshBtn").addEventListener("click", function () { loadSms(false); });
+        $("loadMoreBtn").addEventListener("click", function () { loadSms(true); });
+        $("dirFilter").addEventListener("change", function () { loadSms(false); });
+        $("smsList").addEventListener("click", function (e) {
+          var btn = e.target.closest(".btn-expand");
+          if (btn) expandMessage(btn.dataset.id, btn);
+        });
+
+        updateCount();
+        loadSms(false);
+        setInterval(function () {
+          if (document.hidden || loading || cursor || busySend || readingHistory) return;
+          if (document.activeElement === $("smsText") || document.activeElement === $("smsTo")) return;
+          loadSms(false);
+        }, 15000);
+      })();
+    </script>
+  </body>
+</html>

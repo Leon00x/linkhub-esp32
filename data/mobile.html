@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>移动网络 · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">LinkHub</div>
+          <h1>移动运营商网络</h1>
+          <p class="page-sub">管理 LTE 模组的选网模式、运营商锁定与飞行模式。</p>
+        </div>
+        <div class="page-actions">
+          <button class="ui-btn btn-ghost btn-small" id="refreshBtn" type="button">↻ 刷新网络状态</button>
+        </div>
+      </div>
+
+      <div id="pageError" class="notice err" style="display:none"></div>
+
+      <div class="stat-grid">
+        <div class="stat"><span>SIM 状态</span><b id="statSim">-</b><small id="statSimSub">-</small></div>
+        <div class="stat"><span>当前运营商</span><b id="statCarrier">-</b><small id="statCode">-</small></div>
+        <div class="stat"><span>信号强度</span><b id="statSignal">-</b><small>AT+CSQ</small></div>
+        <div class="stat"><span>选网模式</span><b id="statMode">-</b><small id="statModeSub">-</small></div>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head">
+            <h2>选网方式</h2>
+            <span class="pill" id="modePill">-</span>
+          </div>
+          <div class="radio-cards">
+            <label class="radio-card">
+              <input type="radio" name="mobileMode" value="auto" />
+              <span><b>自动选择</b><span>由模组执行 <code>AT+COPS=0</code>，自动选择可用网络。</span></span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="mobileMode" value="manual" />
+              <span><b>手动锁定</b><span>展示附近真实运营商列表，锁定指定网络。</span></span>
+            </label>
+          </div>
+          <div class="hint" style="margin-top:8px">
+            漫游卡在自动选网后如果数据正常但收不到短信，可切换为手动锁定。切换期间网络会短暂断开并重新注册。
+          </div>
+
+          <div id="manualPanel" style="margin-top:12px;display:none">
+            <div class="row between">
+              <div>
+                <b style="font-size:13.5px">运营商列表</b>
+                <div class="hint" id="scanHint">扫描通常需要 1–3 分钟，不会更改选网设置。</div>
+              </div>
+              <button class="ui-btn btn-blue btn-small" id="scanBtn" type="button" disabled>🔍 扫描运营商</button>
+            </div>
+            <div id="scanStatus" class="notice scan-status" style="display:none"></div>
+            <div id="operatorList" class="operator-list">
+              <div class="empty" style="padding:12px 4px">正在读取运营商状态…</div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="ui-btn btn-primary" id="applyBtn" type="button">应用选网设置</button>
+            <span class="hint" id="applyHint"></span>
+          </div>
+          <div id="applyResult" class="notice" style="display:none" role="alert"></div>
+        </section>
+
+        <div class="stack">
+          <section class="card">
+            <h2>当前网络详情</h2>
+            <table class="info-table" id="networkTable">
+              <tr><td>运营商名称</td><td id="detailCarrier">-</td></tr>
+              <tr><td>PLMN 代码</td><td id="detailCode">-</td></tr>
+              <tr><td>COPS 模式</td><td id="detailMode">-</td></tr>
+              <tr><td>接入技术</td><td id="detailAct">-</td></tr>
+              <tr><td>SIM 状态</td><td id="detailSim">-</td></tr>
+              <tr><td>信号强度</td><td id="detailSignal">-</td></tr>
+            </table>
+          </section>
+
+          <section class="card compact-setting">
+            <div>
+              <h2>飞行模式</h2>
+              <p id="flightStatus" class="hint" role="status">读取中…</p>
+            </div>
+            <button class="ui-btn btn-ghost btn-small" id="flightToggleBtn" type="button" disabled>切换飞行模式</button>
+            <div id="flightResult" class="notice" style="display:none" role="status"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var mobile = null;
+        var operators = [];
+        var scanState = "idle";
+        var selectedCode = "";
+        var selectedName = "";
+        var scanTimer = null;
+        var scanDeadline = 0;
+        var scanErrors = 0;
+        var scanElapsed = 0;
+        var scanStatusOnly = false;
+        var scanReady = false;
+        var flightBusy = false;
+        var refreshing = false;
+        var pollTimer = null;
+        var applying = false;
+        var submittingApply = false;
+        var applyTimer = null;
+        var applyDeadline = 0;
+        var trackedApply = 0;
+        var applyUncertain = false;
+        var missingApplyAfter = null;
+
+        function mode() {
+          var el = document.querySelector('input[name="mobileMode"]:checked');
+          return el ? el.value : "auto";
+        }
+
+        function actLabel(act) {
+          act = Number(act);
+          if (act === 7 || act === 10 || act === 13 || act === 14) return "LTE";
+          if (act >= 2 && act <= 6) return "3G";
+          if (act >= 0 && act <= 3) return "2G";
+          return "接入未知";
+        }
+
+        function copsModeLabel(m) {
+          m = Number(m);
+          if (m === 0) return "自动选网";
+          if (m === 1) return "手动锁定";
+          if (m === 2) return "注销网络";
+          if (m === 4) return "手动后自动";
+          return "未知";
+        }
+
+        function setCompareMode() {
+          if (!mobile) return;
+          document.querySelector('input[name="mobileMode"][value="' + (mobile.autoSelect ? "auto" : "manual") + '"]').checked = true;
+        }
+
+        function updateManualVisibility() {
+          var manual = mode() === "manual";
+          $("manualPanel").style.display = manual ? "block" : "none";
+          $("applyHint").textContent = manual
+            ? (selectedCode ? "将锁定 " + (selectedName || selectedCode) + " (" + selectedCode + ")" : "请先选择运营商")
+            : "将执行 AT+COPS=0 自动选网";
+          updateButtons();
+        }
+
+        function updateButtons() {
+          var modemScanning = scanState === "running" || !!(mobile && mobile.scanRunning);
+          var busy = applying || modemScanning;
+          $("scanBtn").disabled = !scanReady || applying || refreshing || flightBusy || scanState === "running";
+          $("scanBtn").textContent = scanStatusOnly ? "查询扫描结果" : "扫描运营商";
+          $("refreshBtn").disabled = modemScanning || refreshing;
+          if (!refreshing) $("refreshBtn").textContent = applying || applyUncertain ? "查看选网状态" : "↻ 刷新网络状态";
+          document.querySelectorAll('input[name="mobileMode"]').forEach(function (radio) { radio.disabled = applying; });
+          $("flightToggleBtn").disabled = !flightMode || flightBusy || modemScanning || applying;
+          $("applyBtn").disabled = !scanReady || busy || (mode() === "manual" && !selectedCode);
+          $("applyBtn").textContent = applying ? "正在应用选网设置…" : "应用选网设置";
+        }
+
+        function renderNetwork() {
+          if (!mobile) return;
+          $("statSim").textContent = mobile.simStateLabel || "未知";
+          $("statSimSub").textContent = mobile.ready ? "网络已注册" : "等待初始化/注册";
+          $("statCarrier").textContent = mobile.carrier || "未知";
+          $("statCode").textContent = mobile.operatorCode && mobile.operatorCode !== "未知"
+            ? "PLMN " + mobile.operatorCode
+            : "PLMN 未知";
+          $("statSignal").textContent = mobile.signal || "未知";
+
+          var isAuto = !!mobile.autoSelect;
+          $("statMode").textContent = isAuto ? "自动选择" : "手动锁定";
+          $("statModeSub").textContent = isAuto
+            ? "由模组自动选网"
+            : (mobile.lockedOperatorName || mobile.lockedOperator || "未指定运营商") +
+              (mobile.lockedOperator ? " · " + mobile.lockedOperator : "");
+          $("modePill").textContent = isAuto ? "自动" : "手动";
+          $("modePill").className = "pill " + (isAuto ? "ok" : "blue");
+
+          $("detailCarrier").textContent = mobile.carrier || "未知";
+          $("detailCode").textContent = mobile.operatorCode || "未知";
+          $("detailMode").textContent = copsModeLabel(mobile.operatorMode);
+          $("detailAct").textContent = actLabel(mobile.operatorAct);
+          $("detailSim").textContent = mobile.simStateLabel || "未知";
+          $("detailSignal").textContent = mobile.signal || "未知";
+
+          $("modePill").title = "";
+          if (mobile.lockedOperator && isAuto) {
+            $("statModeSub").textContent = "自动（保留上次锁定：" + (mobile.lockedOperatorName || mobile.lockedOperator) + "）";
+          }
+        }
+
+        function renderScanStatus() {
+          var box = $("scanStatus");
+          if (scanState === "running") {
+            box.className = "notice info scan-status";
+            box.textContent = "正在扫描运营商 · 已等待 " + Math.floor(scanElapsed / 1000) + " 秒。通常需要 1–3 分钟，可以离开此页；扫描期间暂不能主动发送短信或切换网络。";
+            box.style.display = "block";
+          } else if (scanState === "done") {
+            box.className = "notice ok scan-status";
+            box.textContent = "扫描完成，共发现 " + operators.length + " 个运营商。点击列表即可选择。";
+            box.style.display = "block";
+          } else if (scanState === "error") {
+            box.className = "notice err scan-status";
+            box.textContent = box.dataset.error || "扫描失败";
+            box.style.display = "block";
+          } else {
+            box.style.display = "none";
+          }
+        }
+
+        function displayOperators() {
+          var list = operators.slice();
+          if (selectedCode && !list.some(function (op) { return op.code === selectedCode; })) {
+            list.unshift({
+              code: selectedCode,
+              name: selectedName || selectedCode,
+              status: 1,
+              act: 7,
+              current: false,
+              available: true,
+              saved: true
+            });
+          }
+          if (list.length === 0) {
+            $("operatorList").innerHTML = '<div class="empty" style="padding:12px 4px">' +
+              (scanState === "running" ? "正在等待扫描结果…" : "暂无运营商列表，点击「扫描运营商」获取真实网络列表。") +
+              "</div>";
+            return;
+          }
+          var html = "";
+          for (var i = 0; i < list.length; i++) {
+            var op = list[i];
+            var selected = selectedCode === op.code;
+            var forbidden = op.available === false || Number(op.status) === 3;
+            var tags = "";
+            if (op.current || Number(op.status) === 2) tags += '<span class="pill blue">当前</span>';
+            if (forbidden) tags += '<span class="pill fail">禁止</span>';
+            else if (op.saved) tags += '<span class="pill">已保存</span>';
+            else tags += '<span class="pill ok">可用</span>';
+            if (op.act !== undefined && op.act >= 0) tags += '<span class="pill">' + SMSF.esc(actLabel(op.act)) + "</span>";
+            if (selected) tags += '<span class="pill in">已选</span>';
+            html +=
+              '<button type="button" class="operator-row' + (selected ? " selected" : "") + (forbidden ? " disabled" : "") +
+              '" data-code="' + SMSF.esc(op.code) + '" data-name="' + SMSF.esc(op.name) + '"' +
+              (forbidden ? " disabled" : "") + ">" +
+                '<div class="operator-main">' +
+                  '<div class="operator-name">' + SMSF.esc(op.name || ("运营商 " + op.code)) + "</div>" +
+                  '<div class="operator-code">PLMN ' + SMSF.esc(op.code) + "</div>" +
+                "</div>" +
+                '<div class="operator-tags">' + tags + "</div>" +
+              "</button>";
+          }
+          $("operatorList").innerHTML = html;
+        }
+
+        function renderMode() {
+          updateManualVisibility();
+          renderScanStatus();
+          displayOperators();
+        }
+
+        function stopScanPolling() {
+          if (scanTimer) {
+            clearTimeout(scanTimer);
+            scanTimer = null;
+          }
+        }
+
+        function handleScanPayload(d) {
+          scanState = d.state || "idle";
+          if (mobile) mobile.scanRunning = scanState === "running";
+          scanElapsed = Math.max(0, Number(d.elapsedMs) || 0);
+          if (scanState !== "running") {
+            stopScanPolling();
+            scanStatusOnly = false;
+          }
+          if (scanState === "done") {
+            operators = d.operators || [];
+            if (!selectedCode) {
+              var pick = d.currentCode ||
+                (operators.find(function (op) { return op.available !== false; }) || {}).code ||
+                (mobile ? mobile.lockedOperator : "") || "";
+              if (pick) {
+                var found = operators.find(function (op) { return op.code === pick; });
+                selectedCode = pick;
+                selectedName = found ? found.name : ((mobile && mobile.lockedOperatorName) || pick);
+              }
+            }
+          } else if (scanState === "error") {
+            $("scanStatus").dataset.error = d.error || "扫描失败";
+          }
+          renderMode();
+        }
+
+        function failScanStatus(text) {
+          stopScanPolling();
+          scanState = "error";
+          scanStatusOnly = true;
+          $("scanStatus").dataset.error = text;
+          renderMode();
+        }
+
+        function pollScan() {
+          stopScanPolling();
+          scanTimer = setTimeout(function () {
+            SMSF.read("/api/mobile/operators").then(function (d) {
+              scanErrors = 0;
+              handleScanPayload(d);
+              if (d.state !== "running") {
+                loadMobile(false).then(loadFlightStatus);
+                return;
+              }
+              if (Date.now() >= scanDeadline) {
+                failScanStatus("设备仍在扫描。可以离开页面，稍后点击「查询扫描结果」。");
+              } else {
+                pollScan();
+              }
+            }).catch(function () {
+              if (++scanErrors < 4 && Date.now() < scanDeadline) {
+                pollScan();
+                return;
+              }
+              failScanStatus("暂时读不到扫描状态。请稍后点击「查询扫描结果」。");
+            });
+          }, 1500);
+        }
+
+        function beginScanWait(d) {
+          scanDeadline = Date.now() + Math.max(10000, (Number(d.timeoutMs) || 180000) - (Number(d.elapsedMs) || 0) + 15000);
+          scanErrors = 0;
+          handleScanPayload(d);
+          $("flightStatus").textContent = "扫描期间暂不查询飞行模式";
+          pollScan();
+        }
+
+        function restoreScan() {
+          return SMSF.read("/api/mobile/operators").then(function (d) {
+            if (d.state === "running") beginScanWait(d);
+            else handleScanPayload(d);
+            if (d.state !== "running") return loadFlightStatus();
+          }).catch(function () {
+            if (mobile && mobile.scanRunning) beginScanWait({state:"running"});
+            else return loadFlightStatus();
+          });
+        }
+
+        function startScan() {
+          if (!scanReady || scanState === "running") return;
+          var lookupOnly = scanStatusOnly || !!(mobile && mobile.scanRunning);
+          scanState = "running";
+          scanElapsed = 0;
+          $("scanStatus").dataset.error = "";
+          renderMode();
+          SMSF.read("/api/mobile/operators" + (lookupOnly ? "" : "?start=1")).then(function (d) {
+            if (d.state === "running") beginScanWait(d);
+            else {
+              handleScanPayload(d);
+              if (lookupOnly) loadMobile(false).then(loadFlightStatus);
+            }
+          }).catch(function (e) {
+            failScanStatus((lookupOnly ? "无法读取扫描结果：" : "无法确认扫描是否已开始：") + e.message);
+          });
+        }
+
+        function loadMobile(refresh) {
+          if (refresh) {
+            refreshing = true;
+            $("refreshBtn").disabled = true;
+            $("refreshBtn").textContent = "刷新中…";
+          }
+          return SMSF.read("/api/mobile" + (refresh ? "?refresh=1" : ""))
+            .then(function (d) {
+              var prevAuto = mobile ? mobile.autoSelect : null;
+              mobile = d;
+              $("pageError").style.display = "none";
+              if (prevAuto === null) {
+                setCompareMode();
+                selectedCode = d.lockedOperator || "";
+                selectedName = d.lockedOperatorName || "";
+              } else if (prevAuto !== d.autoSelect) {
+                setCompareMode();
+              }
+              renderNetwork();
+              renderMode();
+              renderApply(d.apply);
+              return d;
+            })
+            .catch(function (e) {
+              SMSF.notice("pageError", "err", "无法读取移动网络状态：" + e.message);
+            })
+            .finally(function () {
+              if (refresh) refreshing = false;
+              updateButtons();
+            });
+        }
+
+        function stopApplyPolling() {
+          clearTimeout(applyTimer);
+          applyTimer = null;
+        }
+
+        function planApplyPoll() {
+          if (applyTimer || !applying || submittingApply) return;
+          if (Date.now() >= applyDeadline) {
+            SMSF.notice("applyResult", "warn", "等待状态超时。设备可能仍在执行，请用「查看选网状态」确认，不要重复提交。");
+            return;
+          }
+          applyTimer = setTimeout(function () {
+            applyTimer = null;
+            loadMobile(false).then(planApplyPoll);
+          }, 1500);
+        }
+
+        function renderApply(job) {
+          if (submittingApply || !job) return;
+          if (job.id === missingApplyAfter || !job.id || job.state === "idle") {
+            if (applyUncertain) {
+              applying = false;
+              stopApplyPolling();
+              SMSF.notice("applyResult", "warn", "未找到可确认的选网任务，实际结果未知，请先检查当前运营商。");
+              updateButtons();
+            }
+            return;
+          }
+          if (applying && trackedApply > job.id && missingApplyAfter === null) return;
+          missingApplyAfter = null;
+          if (job.id !== trackedApply) {
+            trackedApply = job.id;
+            applyDeadline = Date.now() + Math.max(10000, 190000 - (Number(job.elapsedMs) || 0));
+          }
+          var wasApplying = applying;
+          applying = !!job.busy;
+          applyUncertain = ["uncertain", "unverified", "different"].indexOf(job.state) >= 0;
+          if (job.state === "applying") {
+            SMSF.notice("applyResult", "info", "正在后台执行选网，尚未收到模组确认。");
+          } else if (job.state === "registering") {
+            SMSF.notice("applyResult", "info", "模组已接受命令，正在确认 LTE 注册；新配置尚未保存。");
+          } else if (job.state === "registered") {
+            SMSF.notice("applyResult", "ok", "已确认 LTE " + (job.roaming ? "漫游注册" : "注册") +
+              (job.observedOperator ? " · PLMN " + job.observedOperator : "") + "，选网配置已保存。");
+            if (wasApplying) {
+              selectedCode = mobile.lockedOperator || "";
+              selectedName = mobile.lockedOperatorName || "";
+              setCompareMode();
+              renderMode();
+            }
+          } else if (job.state === "different") {
+            SMSF.notice("applyResult", "warn", "注册到了其他运营商，未保存本次选网。");
+          } else if (job.state === "unverified") {
+            SMSF.notice("applyResult", "warn", "模组已接受命令，但未确认目标 LTE 注册。保留原保存配置，请先查看当前运营商。");
+          } else if (job.state === "failed" || job.state === "uncertain") {
+            SMSF.notice("applyResult", job.state === "failed" ? "err" : "warn",
+              job.message || "未确认切换结果，保留原保存配置。");
+          }
+          updateButtons();
+          if (applying) planApplyPoll();
+          else {
+            stopApplyPolling();
+            if (wasApplying && !applyUncertain) loadFlightStatus();
+          }
+        }
+
+        function applyMode() {
+          if (applying || submittingApply || refreshing || flightBusy || scanState === "running" || (mobile && mobile.scanRunning)) return;
+          if (applyUncertain && !confirm("上次选网结果不确定，重复提交可能改变当前网络。确认重新选网？")) return;
+          var m = mode();
+          if (m === "manual" && !selectedCode) {
+            SMSF.notice("applyResult", "err", "请先扫描并选择一个运营商");
+            return;
+          }
+          var payload = m === "auto"
+            ? { mode: "auto" }
+            : { mode: "manual", operator: selectedCode, name: selectedName };
+          var previousId = trackedApply;
+          missingApplyAfter = null;
+          applying = true;
+          submittingApply = true;
+          stopApplyPolling();
+          SMSF.notice("applyResult", "info", "正在提交选网请求…");
+          updateButtons();
+          var ctrl = new AbortController();
+          var timer = setTimeout(function () { ctrl.abort(); }, 8000);
+          SMSF.api("/api/mobile", {
+            method: "POST",
+            signal: ctrl.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          }).then(function (d) {
+            submittingApply = false;
+            if (!d.apply || !d.apply.id) throw new Error("设备未返回选网任务状态");
+            renderApply(d.apply);
+          }).catch(function () {
+            submittingApply = false;
+            missingApplyAfter = previousId;
+            applyUncertain = true;
+            applyDeadline = Date.now() + 15000;
+            SMSF.notice("applyResult", "warn", "未确认提交结果，正在查询设备；本页面不会自动重试。");
+            planApplyPoll();
+          }).finally(function () {
+            clearTimeout(timer);
+            updateButtons();
+          });
+        }
+
+        var flightMode = null;
+        function loadFlightStatus() {
+          if (applying || scanState === "running" || (mobile && mobile.scanRunning)) {
+            $("flightStatus").textContent = "扫描期间暂不查询飞行模式";
+            updateButtons();
+            return Promise.resolve();
+          }
+          var btn = $("flightToggleBtn");
+          flightBusy = true;
+          updateButtons();
+          return SMSF.read("/flight?action=query").then(function (d) {
+            var doc = new DOMParser().parseFromString(d.message || "", "text/html");
+            var cells = doc.querySelectorAll("td");
+            var code = cells.length ? cells[cells.length - 1].textContent.trim() : "";
+            flightMode = code === "1" ? "normal" : code === "4" ? "flight" : null;
+            $("flightStatus").textContent = flightMode === "flight" ? "已开启 · 暂停收发短信" :
+              flightMode === "normal" ? "已关闭 · 射频正常" : "未读到状态，请刷新";
+            btn.textContent = flightMode === "normal" ? "开启飞行模式" :
+              flightMode === "flight" ? "关闭飞行模式" : "切换飞行模式";
+          }).catch(function (e) {
+            flightMode = null;
+            $("flightStatus").textContent = "查询失败：" + e.message;
+          }).finally(function () {
+            flightBusy = false;
+            updateButtons();
+          });
+        }
+
+        function toggleFlight() {
+          if (!flightMode || flightBusy || applying || scanState === "running" || (mobile && mobile.scanRunning)) return;
+          var enabling = flightMode === "normal";
+          if (!confirm(enabling ? "开启飞行模式后无法收发短信。确定开启？" : "确定关闭飞行模式并重新注册网络？")) return;
+          flightBusy = true;
+          updateButtons();
+          SMSF.api("/flight?action=" + (enabling ? "on" : "off")).then(function () {
+            SMSF.notice("flightResult", "ok", enabling ? "已开启飞行模式" : "已关闭，等待网络注册");
+            setTimeout(function () { loadMobile(false); }, 1500);
+          }).catch(function (e) {
+            SMSF.notice("flightResult", "err", "切换失败：" + e.message);
+          }).finally(loadFlightStatus);
+        }
+
+        document.querySelectorAll('input[name="mobileMode"]').forEach(function (el) {
+          el.addEventListener("change", updateManualVisibility);
+        });
+        $("operatorList").addEventListener("click", function (e) {
+          var row = e.target.closest(".operator-row");
+          if (!row || row.disabled) return;
+          selectedCode = row.getAttribute("data-code");
+          selectedName = row.getAttribute("data-name");
+          renderMode();
+        });
+        $("scanBtn").addEventListener("click", startScan);
+        $("applyBtn").addEventListener("click", applyMode);
+        $("refreshBtn").addEventListener("click", function () {
+          if (applying || applyUncertain) {
+            applyDeadline = Date.now() + 20000;
+            loadMobile(false).then(planApplyPoll);
+          } else loadMobile(true).then(loadFlightStatus);
+        });
+        $("flightToggleBtn").addEventListener("click", toggleFlight);
+
+        loadMobile(false).then(function () {
+          restoreScan().finally(function () { scanReady = true; updateButtons(); });
+          if (!pollTimer) {
+            pollTimer = setInterval(function () {
+              if (document.hidden || applying) return;
+              loadMobile(false);
+            }, 6000);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

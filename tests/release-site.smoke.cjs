@@ -1,0 +1,115 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || "playwright");
+
+const origin = "https://preview.linkhub.invalid";
+const prefix = "/nested-preview/";
+const moduleUrl = "https://unpkg.com/esp-web-tools@10.1.0/dist/web/install-button.js?module";
+const paths = {
+  "": ["site/index.html", "text/html"],
+  "style.css": ["site/style.css", "text/css"],
+  "install.js": ["site/install.js", "application/javascript"],
+  "images/overview.png": ["docs/images/overview.png", "image/png"],
+  "images/sms.png": ["docs/images/sms.png", "image/png"]
+};
+const parts = [
+ ["bootloader.bin", 0], ["partitions.bin", 0x8000], ["firmware.bin", 0x10000],
+ ["userdata-empty.bin", 0x2e0000], ["littlefs.bin", 0x3b0000]
+];
+(async()=>{
+  const shell=process.env.LINKHUB_HEADLESS_SHELL;
+  if(shell) assert(shell.endsWith("/chrome-headless-shell"),"Use only the isolated Chromium headless shell");
+  const browser=await chromium.launch({headless:true,...(shell?{executablePath:shell}:{})});
+  const open = async ({mobile=false, invalid=false, unsupported=false, insecure=false, missingPart=false, sourceOnly=false}={})=>{
+    const seen=[];
+    const unexpected=[];
+    const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:800}});
+    await page.addInitScript(({unsupported,insecure})=>{
+      if(insecure)Object.defineProperty(window,"isSecureContext",{value:false});
+      if(unsupported) {
+        delete Navigator.prototype.serial;
+        delete navigator.serial;
+      } else Object.defineProperty(navigator,"serial",{value:{requestPort(){
+        window.fixturePickerCalls=(window.fixturePickerCalls||0)+1;
+        return new Promise(()=>{});
+      }}});
+    },{unsupported,insecure});
+    await page.route("**/*", async route=>{
+      const url=new URL(route.request().url());
+      if(url.href===moduleUrl){
+        seen.push("module");
+        return route.fulfill({contentType:"application/javascript",body:`
+          customElements.define('esp-web-install-button',class extends HTMLElement {
+            connectedCallback(){
+              this.addEventListener('click',event=>{
+                if(event.target.slot==='activate')navigator.serial.requestPort();
+              });
+            }
+          });`});
+      }
+      if(url.origin!==origin || !url.pathname.startsWith(prefix)){
+        unexpected.push(url.href);
+        return route.abort();
+      }
+      const file=url.pathname.slice(prefix.length);
+      if(paths[file]){
+        return route.fulfill({contentType:paths[file][1],body:fs.readFileSync(paths[file][0])});
+      }
+      if(file==="firmware/manifest.json"){
+        seen.push("manifest");
+        if (sourceOnly) return route.fulfill({status:404});
+        return route.fulfill({json:{name:"LinkHub",version:"1.2.3-test",new_install_prompt_erase:false,
+          builds:[{chipFamily:invalid?"ESP32-S3":"ESP32-C3",
+            parts:parts.map(([f,offset])=>({path:"1.2.3-test/parts/"+f,offset}))}]}});
+      }
+      if(file==="firmware/LinkHub-ESP32C3-ML307C-review.zip"){
+        assert.equal(route.request().method(),"HEAD");
+        return route.fulfill({status:sourceOnly?404:200,contentType:"application/zip",body:""});
+      }
+      if(parts.some(([f])=>file==="firmware/1.2.3-test/parts/"+f)){
+        assert.equal(route.request().method(),"HEAD","world download only after click");
+        return route.fulfill({status:missingPart&&file.endsWith("/littlefs.bin")?404:200,contentType:"application/octet-stream",body:""});
+      }
+      unexpected.push(file);
+      return route.abort();
+    });
+    await page.goto(origin+prefix);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"horizontal overflow");
+    return {page,seen,unexpected};
+  };
+  try{
+    const desktop=await open();
+    await desktop.page.getByText(/本地 ESP32-C3 固件可用/).waitFor();
+    assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
+    assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls||0),0);
+    assert.deepEqual(desktop.seen,["manifest"]);
+    await desktop.page.locator("#downloadBundle").waitFor({state:"visible"});
+    await desktop.page.locator("#installConsent").check();
+    await desktop.page.locator("#serialButton").waitFor();
+    assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls||0),0);
+    await desktop.page.locator("#serialButton").click();
+    assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls),1);
+    await desktop.page.locator("#installConsent").uncheck();
+    assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
+    assert.deepEqual(desktop.unexpected,[]);
+    const source=await open({sourceOnly:true});
+    await source.page.getByText(/经审核的浏览器初装固件尚未发布/).waitFor();
+    assert.equal(await source.page.locator("#installConsent").isDisabled(),true);
+    assert.equal(await source.page.locator("#downloadBundle").isVisible(),false);
+    assert.deepEqual(source.seen,["manifest"]);
+    const mobile=await open({mobile:true,unsupported:true});
+    await mobile.page.getByText(/当前浏览器不支持 Web Serial/).waitFor();
+    assert.equal(await mobile.page.locator("#installConsent").isDisabled(),true);
+    assert.deepEqual(mobile.seen,[]);
+    const insecure=await open({insecure:true});
+    await insecure.page.getByText(/此页面不是安全环境/).waitFor();
+    assert.deepEqual(insecure.seen,[]);
+    for(const mode of [{invalid:true},{missingPart:true}]){
+      const blocked=await open(mode);
+      await blocked.page.getByText(/未找到完整且匹配/).waitFor();
+      assert.equal(await blocked.page.locator("#installConsent").isDisabled(),true);
+      assert.deepEqual(blocked.seen,["manifest"]);
+    }
+    console.log("PASS: nested static URLs, desktop and mobile, consent, picker after click only, unsupported/insecure, invalid/missing artifacts blocked");
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

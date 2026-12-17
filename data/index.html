@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LinkHub 通信控制台</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container overview">
+      <div class="page-head">
+        <div class="row">
+          <h1>设备概览</h1>
+          <span class="pill" id="healthPill" role="status">正在连接</span>
+        </div>
+        <button class="ui-btn btn-ghost" id="refreshBtn" type="button">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 5v6h-6 M20 11a8 8 0 1 0-1.5 6"/>
+          </svg>
+          <span id="refreshText">刷新状态</span>
+        </button>
+      </div>
+      <div id="overviewError" class="notice err" role="status" style="display:none"></div>
+      <div id="setupWarn" class="notice warn" style="display:none">未配置有效推送通道，<a href="/push">前往配置</a>。</div>
+      <section class="overview-stats" aria-label="设备状态">
+        <div class="stat-grid">
+          <div class="stat">
+            <span>设备地址</span>
+            <b id="devIp">-</b>
+            <small id="wifiName">-</small>
+          </div>
+          <div class="stat">
+            <span>移动网络</span>
+            <b id="carrier">-</b>
+            <small id="simLine">-</small>
+          </div>
+          <div class="stat">
+            <span>短信记录</span>
+            <b id="smsCount">-</b>
+            <small id="smsStorage">-</small>
+          </div>
+          <div class="stat">
+            <span>运行时长</span>
+            <b id="uptime">-</b>
+            <small id="firmware">-</small>
+          </div>
+        </div>
+        <div class="overview-details">
+          <span id="detailSummary">正在读取设备状态…</span>
+          <span id="updated"></span>
+        </div>
+      </section>
+
+      <h2 class="group-title">通信管理</h2>
+      <div class="dashboard-grid">
+        <a class="module-card" href="/push">
+          <span class="module-icon"></span>
+          <h3>推送通道</h3>
+          <p>管理通知渠道与故障转移策略</p>
+          <span class="module-foot" id="pushSummary">查看配置</span>
+        </a>
+        <a class="module-card" href="/mobile">
+          <span class="module-icon"></span>
+          <h3>移动网络</h3>
+          <p>查看 SIM 状态，扫描或锁定运营商</p>
+          <span class="module-foot" id="mobileSummary">查看选网方式</span>
+        </a>
+        <a class="module-card" href="/wifi">
+          <span class="module-icon"></span>
+          <h3>WiFi</h3>
+          <p>扫描 2.4 GHz 网络，调整连接优先级</p>
+          <span class="module-foot" id="wifiSummary">管理网络</span>
+        </a>
+        <a class="module-card" href="/sms">
+          <span class="module-icon"></span>
+          <h3>短信</h3>
+          <p>浏览收发记录或发送新短信</p>
+          <span class="module-foot" id="smsSummary">查看记录</span>
+        </a>
+        <a class="module-card" href="/agents">
+          <span class="module-icon"></span>
+          <h3>Agents</h3>
+          <p>管理 API 密钥与板载 Skill</p>
+          <span class="module-foot" id="agentBase">查看接口</span>
+        </a>
+        <a class="module-card" href="/tools/diagnostics">
+          <span class="module-icon"></span>
+          <h3>诊断与 AT</h3>
+          <p>检查硬件、测试网络或调试模组</p>
+          <span class="module-foot" id="atSummary">设备诊断</span>
+        </a>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var busy = false;
+        function text(id, value) {
+          var el = $(id);
+          if (el.textContent !== value) el.textContent = value;
+        }
+        function formatUptime(sec) {
+          var d = Math.floor(sec / 86400);
+          var h = Math.floor((sec % 86400) / 3600);
+          var m = Math.floor((sec % 3600) / 60);
+          if (d) return d + " 天 " + h + " 小时";
+          return h ? h + " 小时 " + m + " 分" : m + " 分钟";
+        }
+        function render(st) {
+          var ip = st.ip || location.hostname;
+          var storage = st.storage;
+          var ready = st.ready == null ? st.simState === 4 : st.ready;
+          text("devIp", ip);
+          text("wifiName", st.wifiConnected ? st.ssid || "WiFi 已连接" : "WiFi 未连接");
+          text("carrier", st.carrier || "未知");
+          text("simLine", (st.simStateLabel || "未知") + (st.signal && st.signal !== "未知" ? " · " + st.signal : ""));
+          text("smsCount", storage ? storage.count + " 条" : "-");
+          text("smsStorage", storage ? "可用 " + SMSF.fmtBytes(storage.freeBytes) : "存储信息暂不可用");
+          text("uptime", formatUptime(st.uptime));
+          text("firmware", "固件 " + (st.firmware || "未知"));
+          text("detailSummary", (st.timeSynced ? "时间已同步" : "时间未同步") + "　·　" + (st.thinMode ? "外部接收短信" : "本机接收短信"));
+          text("updated", "上次更新 " + new Date().toTimeString().slice(0, 8));
+          text("pushSummary", st.pushCount == null ? "查看配置" : "已启用 " + st.pushEnabled + " / " + st.pushCount + " 个通道");
+          text("mobileSummary", st.autoSelect == null ? "查看选网方式" : st.autoSelect ? "自动选网" :
+            "锁定 " + (st.lockedOperatorName || st.lockedOperator || "未配置"));
+          text("wifiSummary", st.wifiConnected ? "已连接" + (st.rssi ? " · " + st.rssi + " dBm" : "") : "未连接");
+          text("smsSummary", !storage ? "查看记录" : storage.canStore === false ? "存储空间不足" :
+            "预留 " + SMSF.fmtBytes(storage.reserveBytes));
+          text("agentBase", "http://" + ip + "/api/v1");
+          text("atSummary", st.atBridge ? "USB AT 透传已开启" : "USB AT 透传已关闭");
+          $("setupWarn").style.display = st.configValid === false ? "block" : "none";
+          text("healthPill", st.atBridge ? "透传模式" : !ready ? "SIM 未就绪" : st.wifiConnected ? "在线" : "等待 WiFi");
+          $("healthPill").className = "pill " + (ready && st.wifiConnected && !st.atBridge ? "ok" : "warn");
+        }
+
+        async function loadOverview() {
+          if (busy || document.hidden) return;
+          busy = true;
+          $("refreshBtn").disabled = true;
+          text("refreshText", "刷新中…");
+          try {
+            var st = await SMSF.read("/api/status?overview=1");
+            if (typeof st.wifiConnected !== "boolean" || !Number.isFinite(st.uptime)) throw new Error("状态数据不完整");
+            render(st);
+            $("overviewError").style.display = "none";
+          } catch (e) {
+            text("healthPill", "连接中断");
+            $("healthPill").className = "pill fail";
+            $("setupWarn").style.display = "none";
+            var stale = $("updated").textContent ? "，下方为上次成功读取的数据。" : "，请检查设备连接。";
+            SMSF.notice("overviewError", "err", e.message + stale);
+          } finally {
+            busy = false;
+            text("refreshText", $("overviewError").style.display === "none" ? "刷新状态" : "重新连接");
+            $("refreshBtn").disabled = false;
+          }
+        }
+        $("refreshBtn").addEventListener("click", loadOverview);
+        document.addEventListener("visibilitychange", loadOverview);
+        loadOverview();
+        setInterval(loadOverview, 15000);
+      })();
+    </script>
+  </body>
+</html>

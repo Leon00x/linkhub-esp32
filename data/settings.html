@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>系统设置 · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">LinkHub</div>
+          <h1>系统设置</h1>
+          <p class="page-sub">管理登录账号、设备功能开关、黑名单与定时重启。</p>
+        </div>
+      </div>
+
+      <div id="pageError" class="notice err" style="display:none"></div>
+
+      <button type="button" class="ui-btn btn-ghost" id="retryConfig" hidden>重新加载</button>
+      <fieldset class="config-fields" id="configFields" aria-label="系统设置" disabled>
+      <form id="settingsForm">
+        <input type="hidden" name="formSection" value="settings" />
+        <input type="hidden" name="settingsForm" value="1" />
+        <div class="layout-pairs">
+          <section class="card">
+            <h2>管理账号与设备信息</h2>
+            <div class="warning">
+              首次使用请修改默认密码。默认账号 <code>admin</code>，默认密码 <code>admin123</code>。
+            </div>
+            <div class="field-row">
+              <div>
+                <label for="webUser">管理账号</label>
+                <input class="ui-input" id="webUser" name="webUser" type="text" autocomplete="username" placeholder="admin" />
+              </div>
+              <div>
+                <label for="webPass">管理密码（留空不修改）</label>
+                <input class="ui-input" id="webPass" name="webPass" type="password" autocomplete="new-password" placeholder="留空保持当前密码" />
+              </div>
+            </div>
+            <label class="field" for="adminPhone">管理员手机号</label>
+            <input class="ui-input" id="adminPhone" name="adminPhone" type="text" inputmode="tel" placeholder="可选" />
+            <label class="field" for="remark">设备备注</label>
+            <input class="ui-input" id="remark" name="remark" type="text" maxlength="64" placeholder="用于区分多台设备" />
+          </section>
+
+          <section class="card">
+            <h2>设备功能开关</h2>
+            <label class="check-row">
+              <input type="checkbox" id="simNotifyEnabled" name="simNotifyEnabled" />
+              <span>SIM 事件通知 <small class="hint">SIM 卡插入/拔出时推送事件</small></span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="dataTrafficEnabled" name="dataTraffic" />
+              <span>数据流量 <small class="hint">SIM 就绪后自动执行数据连接激活/关闭</small></span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="logFileEnabled" name="logFileEnabled" />
+              <span>写入日志文件 <small class="hint">关闭可减少 Flash 擦写</small></span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="thinModeEnabled" name="thinModeEnabled" />
+              <span>瘦模式（外部系统消费短信） <small class="hint">开启后本固件不解析新短信，短信落入模组存储供外部系统读取；保存并重启后生效。与胖模式互斥。</small></span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="atBridgeEnabled" name="atBridgeEnabled" />
+              <span>USB AT 透传模式 <small class="hint">把模组 AT 接口交给 USB 主机；开启后本设备不再收发短信，保存并重启后生效。</small></span>
+            </label>
+          </section>
+
+        <div class="actions pair-footer">
+          <button class="ui-btn btn-primary" id="saveSettingsBtn" type="submit">💾 保存系统设置</button>
+          <span class="hint">推送通道、WiFi 与移动运营商网络已拆分为独立模块</span>
+        </div>
+        <div id="settingsResult" class="notice pair-footer" style="display:none" role="alert"></div>
+        </div>
+      </form>
+
+      <div class="layout-pairs" style="margin-top:12px">
+        <section class="card">
+          <h2>黑名单</h2>
+          <div class="hint" style="margin-bottom:9px">黑名单号码的短信和来电会被拦截并仅记录日志，最多 20 个号码。</div>
+          <div id="blacklistItems" class="stack" style="gap:6px;margin-bottom:9px"></div>
+          <div class="row" style="margin-bottom:8px">
+            <input class="ui-input" id="newBlNum" type="text" inputmode="tel" placeholder="输入手机号码" style="flex:1;min-width:140px" />
+            <button class="ui-btn btn-ghost" id="addBlackBtn" type="button">＋ 添加</button>
+          </div>
+          <button class="ui-btn btn-primary" id="saveBlackBtn" type="button">保存黑名单</button>
+          <div id="blacklistResult" class="notice" style="display:none" role="alert"></div>
+        </section>
+
+        <section class="card">
+          <h2>定时重启</h2>
+          <label class="check-row">
+            <input type="checkbox" id="rbEnabled" />
+            <span>启用定时重启</span>
+          </label>
+          <div class="radio-cards" style="margin-bottom:10px">
+            <label class="radio-card">
+              <input type="radio" name="rbMode" value="0" id="rbModeDaily" checked />
+              <span><b>每日定时</b><span>在指定时间重启（需要 NTP 时间同步）</span></span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="rbMode" value="1" id="rbModeInterval" />
+              <span><b>固定间隔</b><span>从设备上电开始按小时计时</span></span>
+            </label>
+          </div>
+          <div id="rbDailyGroup">
+            <div class="field-row">
+              <div>
+                <label for="rbHour">小时（0–23）</label>
+                <input class="ui-input" id="rbHour" type="number" min="0" max="23" value="3" />
+              </div>
+              <div>
+                <label for="rbMinute">分钟（0–59）</label>
+                <input class="ui-input" id="rbMinute" type="number" min="0" max="59" value="0" />
+              </div>
+            </div>
+          </div>
+          <div id="rbIntervalGroup" style="display:none">
+            <label class="field" for="rbIntervalH">间隔小时数（1–168）</label>
+            <input class="ui-input" id="rbIntervalH" type="number" min="1" max="168" value="24" />
+          </div>
+          <div class="actions">
+            <button class="ui-btn btn-amber" id="rbSaveBtn" type="button">保存定时重启设置</button>
+          </div>
+          <div id="rbResult" class="notice" style="display:none" role="alert"></div>
+        </section>
+      </div>
+      </fieldset>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var blacklist = [];
+
+        function fillSettings(cfg) {
+          $("webUser").value = cfg.webUser || "";
+          $("webPass").value = "";
+          $("adminPhone").value = cfg.adminPhone || "";
+          $("remark").value = cfg.remark || "";
+          $("simNotifyEnabled").checked = !!cfg.simNotifyEnabled;
+          $("dataTrafficEnabled").checked = !!cfg.dataTraffic;
+          $("logFileEnabled").checked = !!cfg.logFileEnabled;
+          $("thinModeEnabled").checked = !!cfg.thinModeEnabled;
+          $("atBridgeEnabled").checked = !!cfg.atBridgeEnabled;
+
+          $("rbEnabled").checked = !!cfg.rbEnabled;
+          $("rbModeInterval").checked = Number(cfg.rbMode) === 1;
+          $("rbModeDaily").checked = Number(cfg.rbMode) !== 1;
+          $("rbHour").value = cfg.rbHour !== undefined ? cfg.rbHour : 3;
+          $("rbMinute").value = cfg.rbMinute !== undefined ? cfg.rbMinute : 0;
+          $("rbIntervalH").value = cfg.rbIntervalH !== undefined ? cfg.rbIntervalH : 24;
+          toggleRbMode();
+        }
+
+        function renderBlacklist() {
+          var box = $("blacklistItems");
+          if (!blacklist.length) {
+            box.innerHTML = '<div class="hint">暂无黑名单号码</div>';
+            return;
+          }
+          var html = "";
+          for (var i = 0; i < blacklist.length; i++) {
+            html +=
+              '<div class="row between" style="background:#f5f8f6;border-radius:6px;padding:6px 9px">' +
+                '<span class="mono" style="overflow-wrap:anywhere">' + SMSF.esc(blacklist[i]) + "</span>" +
+                '<button type="button" class="ui-btn btn-danger btn-small" data-index="' + i + '">删除</button>' +
+              "</div>";
+          }
+          box.innerHTML = html;
+        }
+
+        async function loadSettings() {
+          $("configFields").disabled = true;
+          $("retryConfig").hidden = true;
+          SMSF.notice("pageError", "info", "正在读取系统设置…");
+          try {
+            var cfg = await SMSF.read("/api/config/detail?scope=settings");
+            var list = await SMSF.read("/api/blacklist");
+            if (typeof cfg.webUser !== "string" || !Array.isArray(list.numbers)) throw new Error("配置不完整");
+            fillSettings(cfg);
+            blacklist = list.numbers;
+            renderBlacklist();
+            $("pageError").style.display = "none";
+            $("configFields").disabled = false;
+          } catch (e) {
+            SMSF.notice("pageError", "err", "系统设置未载入，已暂停编辑：" + e.message);
+            $("retryConfig").hidden = false;
+          }
+        }
+
+        function saveSettings(e) {
+          e.preventDefault();
+          var btn = $("saveSettingsBtn");
+          if ($("configFields").disabled || btn.disabled) return;
+          var passChanged = $("webPass").value.length > 0;
+          btn.disabled = true;
+          btn.textContent = "保存中…";
+          SMSF.api("/api/save", { method: "POST", body: new FormData($("settingsForm")) })
+            .then(function (d) {
+              $("webPass").value = "";
+              SMSF.notice("settingsResult", "ok",
+                (d.message || "系统设置已保存") +
+                (passChanged ? "\n管理密码已更新，下次请求请使用新密码登录。" : ""));
+            })
+            .catch(function (err) {
+              SMSF.notice("settingsResult", "err", "保存失败：" + err.message);
+            })
+            .finally(function () {
+              btn.disabled = false;
+              btn.textContent = "💾 保存系统设置";
+            });
+        }
+
+        function addBlackNum() {
+          var input = $("newBlNum");
+          var num = input.value.trim();
+          if (!num) return;
+          if (blacklist.length >= 20) {
+            SMSF.notice("blacklistResult", "err", "黑名单最多支持 20 个号码。");
+            return;
+          }
+          if (blacklist.indexOf(num) >= 0) {
+            SMSF.notice("blacklistResult", "err", "该号码已在黑名单中。");
+            return;
+          }
+          blacklist.push(num);
+          input.value = "";
+          renderBlacklist();
+          $("blacklistResult").style.display = "none";
+        }
+
+        function saveBlacklist() {
+          var btn = $("saveBlackBtn");
+          if ($("configFields").disabled || btn.disabled) return;
+          btn.disabled = true;
+          SMSF.api("/api/blacklist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ numbers: blacklist })
+          }).then(function (d) {
+            SMSF.notice("blacklistResult", "ok", "黑名单已保存，共 " + d.count + " 条。");
+          }).catch(function (e) {
+            SMSF.notice("blacklistResult", "err", "保存失败：" + e.message);
+          }).finally(function () {
+            btn.disabled = false;
+          });
+        }
+
+        function toggleRbMode() {
+          var interval = $("rbModeInterval").checked;
+          $("rbDailyGroup").style.display = interval ? "none" : "block";
+          $("rbIntervalGroup").style.display = interval ? "block" : "none";
+        }
+
+        function saveReboot() {
+          var btn = $("rbSaveBtn");
+          if ($("configFields").disabled || btn.disabled) return;
+          var form = new FormData();
+          if ($("rbEnabled").checked) form.append("rbEnabled", "on");
+          form.append("rbMode", $("rbModeInterval").checked ? "1" : "0");
+          form.append("rbHour", $("rbHour").value);
+          form.append("rbMinute", $("rbMinute").value);
+          form.append("rbIntervalH", $("rbIntervalH").value);
+          btn.disabled = true;
+          SMSF.api("/api/reboot", { method: "POST", body: form })
+            .then(function (d) {
+              SMSF.notice("rbResult", "ok", d.message || "定时重启设置已保存");
+            })
+            .catch(function (e) {
+              SMSF.notice("rbResult", "err", "保存失败：" + e.message);
+            })
+            .finally(function () {
+              btn.disabled = false;
+            });
+        }
+
+        $("settingsForm").addEventListener("submit", saveSettings);
+        $("addBlackBtn").addEventListener("click", addBlackNum);
+        $("newBlNum").addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            addBlackNum();
+          }
+        });
+        $("blacklistItems").addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-index]");
+          if (!btn) return;
+          blacklist.splice(parseInt(btn.getAttribute("data-index"), 10), 1);
+          renderBlacklist();
+        });
+        $("saveBlackBtn").addEventListener("click", saveBlacklist);
+        $("rbModeDaily").addEventListener("change", toggleRbMode);
+        $("rbModeInterval").addEventListener("change", toggleRbMode);
+        $("rbSaveBtn").addEventListener("click", saveReboot);
+
+        $("retryConfig").addEventListener("click", loadSettings);
+        loadSettings();
+      })();
+    </script>
+  </body>
+</html>

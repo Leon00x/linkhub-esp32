@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>固件版本 · LinkHub</title>
+    <link rel="stylesheet" href="/shared.css" />
+  </head>
+  <body class="app-page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">工具箱</div>
+          <h1>固件版本</h1>
+          <p class="page-sub">查看设备当前版本。更新只通过 USB 进行。</p>
+        </div>
+      </div>
+
+      <div class="layout-pairs">
+        <section class="card">
+          <h2>版本信息</h2>
+          <table class="info-table">
+            <tr><td>当前版本</td><td id="otaCurVer" role="status">读取中…</td></tr>
+            <tr><td>更新方式</td><td>USB 刷写</td></tr>
+            <tr><td>在线升级</td><td>不支持</td></tr>
+          </table>
+        </section>
+
+        <section class="card">
+          <h2>通过 USB 更新</h2>
+          <p>使用数据线连接电脑，按本项目的说明刷写对应镜像。本页面不会检查云端版本，也不接受上传。</p>
+          <p class="hint">网页文件和用户数据分开存放。按说明单独更新网页不会改动短信、日志或设备设置；旧版迁移前请备份，勿整片擦除。</p>
+        </section>
+      </div>
+    </div>
+
+    <script src="/shared.js"></script>
+    <script>
+      (function () {
+        var version = document.getElementById("otaCurVer");
+        SMSF.read("/api/ota/status").then(function (data) {
+          version.textContent = String(data.currentVersion || "").trim() || "未知";
+        }).catch(function () {
+          version.textContent = "读取失败，请刷新重试";
+        });
+      })();
+    </script>
+  </body>
+</html>
