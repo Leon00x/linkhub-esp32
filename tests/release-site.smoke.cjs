@@ -9,6 +9,7 @@ const paths = {
   "": ["site/index.html", "text/html"],
   "style.css": ["site/style.css", "text/css"],
   "install.js": ["site/install.js", "application/javascript"],
+  "images/linkhub-logo.png": ["site/images/linkhub-logo.png", "image/png"],
   "images/overview.png": ["docs/images/overview.png", "image/png"],
   "images/sms.png": ["docs/images/sms.png", "image/png"]
 };
@@ -81,6 +82,10 @@ const parts = [
     const desktop=await open();
     await desktop.page.getByText(/ESP32-C3 安装固件可用/).waitFor();
     assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
+    assert.equal(await desktop.page.getByRole("link",{name:"LinkHub 首页"}).count(),1);
+    assert.equal(await desktop.page.locator(".brand-mark").evaluate(img=>img.naturalWidth),96);
+    assert.equal(await desktop.page.locator('link[rel="icon"]').getAttribute("href"),"./images/linkhub-logo.png");
+    assert.doesNotMatch(await desktop.page.locator("body").innerText(), /Bark|Device Key|API Key/i);
     assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls||0),0);
     assert.deepEqual(desktop.seen,["manifest"]);
     await desktop.page.locator("#downloadBundle").waitFor({state:"visible"});
@@ -91,6 +96,10 @@ const parts = [
     assert.equal(await desktop.page.evaluate(()=>window.fixturePickerCalls),1);
     await desktop.page.locator("#installConsent").uncheck();
     assert.equal(await desktop.page.locator("#serialButton").isVisible(),false);
+    assert.equal(await desktop.page.getByRole("link",{name:"LinkHub 首页"}).count(),1);
+    assert.equal(await desktop.page.locator(".brand-mark").evaluate(img=>img.naturalWidth),96);
+    assert.equal(await desktop.page.locator('link[rel="icon"]').getAttribute("href"),"./images/linkhub-logo.png");
+    assert.doesNotMatch(await desktop.page.locator("body").innerText(), /Bark|Device Key|API Key/i);
     assert.deepEqual(desktop.unexpected,[]);
     const source=await open({sourceOnly:true});
     await source.page.getByText(/本站尚未提供安装固件/).waitFor();

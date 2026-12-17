@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="LinkHub 是运行在 ESP32-C3 和 ML307C 上的开源局域网短信网关，支持浏览器收发短信、通知转发和 Agent HTTP API。" />
+  <meta name="description" content="在浏览器里管理 LinkHub 短信网关、收发短信，也可授权 Agent 读取和发送短信、配置网关。" />
   <meta name="color-scheme" content="light" />
   <title>LinkHub · 开源局域网短信网关</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="./images/linkhub-logo.png" />
   <link rel="stylesheet" href="./style.css" />
   <script type="module" src="./install.js"></script>
 </head>
@@ -14,7 +15,7 @@
   <header class="top">
     <div class="wrap nav">
       <a class="brand" href="./" aria-label="LinkHub 首页">
-        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M7.5 18V10M11.8 18v-4.8m4.4 4.8V7.8m4.3 10.2v-6.2" stroke="white" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <img class="brand-mark" src="./images/linkhub-logo.png" width="32" height="32" alt="" />
         LinkHub
       </a>
       <nav aria-label="主导航">
@@ -27,7 +28,7 @@
       <div class="wrap hero-inner">
         <p class="eyebrow">LinkHub / 开源短信网关</p>
         <h1 id="hero-title">网页刷机</h1>
-        <p class="lede">用一根数据线，把 LinkHub 装到兼容的 ESP32-C3 空白板。</p>
+        <p class="lede">在浏览器里管理短信网关、收发短信。<br />授权 Agent 后，它也能读取和发送短信、配置网关。</p>
         <div class="install-first">
           <div class="install-steps">
             <h2>三步完成初装</h2>
@@ -75,11 +76,10 @@
     <section id="features" class="section section-feature wrap" aria-labelledby="features-title">
       <div class="feature-copy">
         <p class="eyebrow">控制台</p>
-        <h2 id="features-title">不止是转发短信。</h2>
+        <h2 id="features-title">管理短信网关</h2>
         <dl class="feature-list">
-          <div><dt>浏览器收发</dt><dd>查看设备上的短信记录和时间，也可以直接发短信。</dd></div>
-          <div><dt>通知按通道投递</dt><dd>每个 Bark 通道可以配置自己的密钥，保存后单独测试。</dd></div>
-          <div><dt>Agent 按权限访问</dt><dd>用独立 API Key 授权，按设备提供的 Skill 直接调用 HTTP。</dd></div>
+          <div><dt>浏览器</dt><dd>收发短信、查看记录，管理网关设置。</dd></div>
+          <div><dt>Agent</dt><dd>通过授权接口读取和发送短信，也能配置网关。</dd></div>
         </dl>
       </div>
       <figure class="device-frame sms-preview">

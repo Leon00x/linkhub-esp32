@@ -30,7 +30,7 @@ a { color: var(--blue); text-underline-offset: 4px; }
 .top { border-bottom: 1px solid #ebeff6; }
 .nav, .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); font-weight: 730; letter-spacing: -.025em; font-size: 1.25rem; line-height: 1.75rem; }
-.brand-mark { flex: none; color: var(--blue); }
+.brand-mark { display: block; flex: none; width: 32px; height: 32px; object-fit: contain; }
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
 nav a, .quiet, .footer a { color: var(--muted); font-size: .875rem; line-height: 1.25rem; font-weight: 650; text-decoration: none; }
 nav a:hover, .quiet:hover, .footer a:hover { color: var(--blue); text-decoration: underline; }
