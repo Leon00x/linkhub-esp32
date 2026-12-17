@@ -64,17 +64,22 @@ h3 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -.025em; }
 .gateway-entry h3 { font-size: 1.25rem; line-height: 1.6; }
 .gateway-entry p { color: var(--muted); margin: 2px 0 16px; font-size: .875rem; }
 .browser-entry .device-frame { box-shadow: 0 10px 24px #20242a12; }
-.agent-actions { list-style: none; padding: 0; margin: 0; border-top: 1px solid #c5c4c0; }
-.agent-actions li { display: flex; align-items: center; gap: 16px; padding: 15px 0; border-bottom: 1px solid #c5c4c0; font-weight: 650; }
-.agent-actions li span { color: var(--accent); font: .75rem/1.25 ui-monospace, monospace; }
-.gateway-entry::after { content: ""; position: absolute; height: 24px; bottom: 0; left: 50%; border-inline-start: 1px solid #959daa; }
-.gateway-rail { grid-column: 1 / -1; display: grid; justify-items: center; border-top: 1px solid #959daa; }
-.gateway-rail span { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; font-weight: 700; font-size: .875rem; }
+.agent-demo { overflow: hidden; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px #20242a0d; }
+.agent-demo .frame-top { border-bottom: 1px solid var(--line); }
+.agent-dialogue { display: grid; gap: 10px; padding: 16px; }
+.agent-dialogue > div { padding: 10px 12px; border-radius: 6px; }
+.agent-prompt { background: #f4f5f8; }
+.agent-response { border-inline-start: 2px solid var(--accent); }
+.agent-dialogue span { color: var(--muted-light); font-weight: 700; font-size: .75rem; }
+.agent-dialogue p { color: var(--ink); margin: 2px 0 0; }
+.gateway-entry .agent-capabilities { margin: 10px 2px 0; font-size: .8rem; }
+.gateway-rail { grid-column: 1 / -1; display: grid; justify-items: center; }
+.gateway-rail span { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: .875rem; }
+.gateway-rail span::before, .gateway-rail span::after { content: ""; width: clamp(12px, 4vw, 56px); border-top: 1px solid #959daa; margin-inline: 4px; }
 .gateway-rail img { display: block; }
 @media (max-width: 680px) {
   .gateway-stage { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gateway-entry { padding-bottom: 0; }
-  .gateway-entry::after { display: none; }
   .agent-entry { margin-top: 24px; margin-bottom: 24px; }
 }
 .install-band { border-top: 1px solid var(--line); }
