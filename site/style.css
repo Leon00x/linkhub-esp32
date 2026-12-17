@@ -1,20 +1,20 @@
 :root {
   color-scheme: light;
-  --page: #faf9f6;
-  --ink: #20242a;
-  --muted: #535b65;
-  --muted-light: #5d6570;
-  --line: #dcdad4;
-  --accent: #2146a3;
-  --accent-hover: #17357d;
-  --surface: #f2f1ed;
-  --panel: #f4f5f8;
-  --disabled-bg: #dedfe3;
-  --disabled-ink: #495363;
-  --screen: #ececea;
-  --warning-ink: #703519;
-  --warning-bg: #faefe3;
-  --warning-rule: #ae602f;
+  --page: #f7f5f0;
+  --ink: #172b31;
+  --muted: #41545a;
+  --muted-light: #4b5e64;
+  --line: #ccd6d1;
+  --accent: #31586a;
+  --accent-hover: #264656;
+  --surface: #eaf1ef;
+  --panel: #edf3f0;
+  --disabled-bg: #dce5e2;
+  --disabled-ink: #41565b;
+  --screen: #e5eeea;
+  --warning-ink: #653313;
+  --warning-bg: #f9eddb;
+  --warning-rule: #9b5424;
   --measure: 1160px;
 }
 * { box-sizing: border-box; }
@@ -31,10 +31,10 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .skip { position: absolute; z-index: 5; left: 16px; top: 8px; background: white; padding: 8px 12px; transform: translateY(-160%); }
 .skip:focus { transform: none; }
-.top { border-bottom: 1px solid var(--line); }
+.top { background: #fbfaf6; border-bottom: 1px solid var(--line); }
 .nav, .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); font-weight: 730; letter-spacing: -.025em; font-size: 1.25rem; line-height: 1.75rem; }
-.brand-mark { display: block; flex: none; width: 32px; height: 32px; object-fit: contain; }
+.brand-mark { display: block; flex: none; width: 36px; height: 36px; object-fit: contain; }
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
 nav a, .quiet, .footer a { color: var(--muted); font-size: .875rem; line-height: 1.25rem; font-weight: 650; text-decoration: none; }
 nav a:hover, .quiet:hover, .footer a:hover { color: var(--accent); text-decoration: underline; }
@@ -50,9 +50,9 @@ nav a:hover, .quiet:hover, .footer a:hover { color: var(--accent); text-decorati
 .primary:hover { background: var(--accent-hover); }
 .button:disabled { opacity: 1; background: var(--disabled-bg); color: var(--disabled-ink); cursor: not-allowed; }
 .device-frame { overflow: hidden; background: white; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
-.hero-preview { max-width: 1088px; margin: 48px auto 0; box-shadow: 0 24px 64px #20242a17; }
+.hero-preview { max-width: 1088px; margin: 48px auto 0; box-shadow: 0 24px 64px #172b3117; }
 .device-frame img { display: block; width: 100%; height: auto; background: var(--screen); }
-.frame-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; padding: 8px 16px; color: var(--muted-light); font-size: .75rem; line-height: 1rem; }
+.frame-top { background: #fbfaf6; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; padding: 8px 16px; color: var(--muted-light); font-size: .75rem; line-height: 1rem; }
 .frame-label { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; color: var(--ink); }
 .frame-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .section { padding-block: 80px; }
@@ -63,19 +63,19 @@ h3 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -.025em; }
 .gateway-entry { position: relative; min-width: 0; padding-bottom: 32px; }
 .gateway-entry h3 { font-size: 1.25rem; line-height: 1.6; }
 .gateway-entry p { color: var(--muted); margin: 2px 0 16px; font-size: .875rem; }
-.browser-entry .device-frame { box-shadow: 0 10px 24px #20242a12; }
-.agent-demo { overflow: hidden; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px #20242a0d; }
-.agent-demo .frame-top { border-bottom: 1px solid var(--line); }
+.browser-entry .device-frame { box-shadow: 0 10px 24px #172b3112; }
+.agent-demo { overflow: hidden; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px #172b310d; }
+.agent-demo .frame-top { background: #fbfaf6; border-bottom: 1px solid var(--line); }
 .agent-dialogue { display: grid; gap: 10px; padding: 16px; }
 .agent-dialogue > div { padding: 10px 12px; border-radius: 6px; }
-.agent-prompt { background: #f4f5f8; }
+.agent-prompt { background: #edf3f0; }
 .agent-response { border-inline-start: 2px solid var(--accent); }
 .agent-dialogue span { color: var(--muted-light); font-weight: 700; font-size: .75rem; }
 .agent-dialogue p { color: var(--ink); margin: 2px 0 0; }
 .gateway-entry .agent-capabilities { margin: 10px 2px 0; font-size: .8rem; }
 .gateway-rail { grid-column: 1 / -1; display: grid; justify-items: center; }
 .gateway-rail span { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: .875rem; }
-.gateway-rail span::before, .gateway-rail span::after { content: ""; width: clamp(12px, 4vw, 56px); border-top: 1px solid #959daa; margin-inline: 4px; }
+.gateway-rail span::before, .gateway-rail span::after { content: ""; width: clamp(12px, 4vw, 56px); border-top: 1px solid #829993; margin-inline: 4px; }
 .gateway-rail img { display: block; }
 @media (max-width: 680px) {
   .gateway-stage { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -101,7 +101,7 @@ fieldset { margin: 8px 0 0; padding: 0; border: 0; min-width: 0; }
 .consent input { flex: none; margin: 4px 0 0; accent-color: var(--accent); }
 #installerHost { margin-top: 12px; }
 .download { display: inline-block; margin-top: 12px; }
-.command { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); padding: 12px 16px; margin: 12px 0; border-radius: 8px; font: .75rem/1rem ui-monospace, SFMono-Regular, monospace; }
+.command { border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); padding: 12px 16px; margin: 12px 0; border-radius: 8px; font: .75rem/1rem ui-monospace, SFMono-Regular, monospace; }
 .small, .footer { font-size: .875rem; line-height: 1.25rem; color: var(--muted); }
 .faq { max-width: 48rem; margin-top: 24px; }
 .faq details { border-bottom: 1px solid var(--line); padding: 8px 0; }
@@ -135,14 +135,15 @@ footer { border-top: 1px solid var(--line); }
 }
 
 /* Put the USB control in the first screen; the screenshots start below it. */
-.hero-inner { padding-block: 48px; }
-.hero h1 { font-size: 3.75rem; margin-block: 12px; }
-.install-first { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 32px; align-items: center; margin-top: 32px; text-align: left; }
-.install-steps { padding: 16px 0; }
+.hero-inner { padding-block: 48px 52px; text-align: left; }
+.hero h1 { font-size: 3.75rem; margin-block: 0 12px; }
+.hero .lede { margin-inline: 0; }
+.install-first { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(32px, 5vw, 72px); align-items: start; margin-top: 36px; text-align: left; }
+.install-steps { padding: 24px 0 0; border-top: 1px solid var(--line); }
 .install-steps h2, .install-control h2 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -.025em; margin-block: 4px 12px; }
 .install-steps li + li { margin-top: 8px; }
 .hardware { font-size: .875rem; line-height: 1.25rem; color: var(--muted); max-width: 30rem; }
-.install-control { background: var(--panel); box-shadow: 0 12px 34px #20242a0d; }
+.install-control { background: var(--panel); border-top: 3px solid var(--accent); box-shadow: 0 14px 36px #172b3110; }
 .install-control .method-heading { margin-bottom: 8px; }
 .review-notice, .release-links { margin-top: 8px; }
 .release-links { font-size: .75rem; line-height: 1rem; }
@@ -150,12 +151,12 @@ footer { border-top: 1px solid var(--line); }
 #installerHost:not([hidden]) + .serial-placeholder { display: none; }
 .warning a { color: inherit; }
 .section.feature-section { padding-bottom: 0; }
-.project-preview .hero-preview { max-width: none; margin: 0; }
+.project-preview .hero-preview { max-width: none; margin: 0; box-shadow: 0 14px 40px #172b310d; }
 .cli-method { max-width: 54rem; }
 .cli-method .small + .small { margin-top: 8px; }
 @media (max-width: 880px) {
   .install-first { grid-template-columns: 1fr; gap: 16px; }
-  .install-steps { padding: 0; }
+  .install-steps { padding: 12px 0 0; }
 }
 @media (max-width: 560px) {
   .hero-inner { padding-block: 32px; }
