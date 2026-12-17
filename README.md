@@ -59,7 +59,7 @@
 
 ## 安装站预览
 
-安装站目前只用于本机评审，未发布公网网址或预编译 Release。准备由评审批准的静态产物后，按 [安装站预览与托管](docs/HOSTING.md)在本机启动。获批后首选干净公开仓库的 GitHub Pages，备选 free `pages.dev` 的 Cloudflare Pages Direct Upload；不绑自定义域，也不会自动发布。脱离设备控制台的浏览器 USB 安装只供匹配的空白板初始化，**不是**已有设备的升级方法。
+[打开 LinkHub 项目介绍](https://leon00x.github.io/linkhub-esp32/)。公开页面提供功能介绍、截图和 USB 构建说明，**浏览器初装与固件下载尚未开放**。本机评审见 [安装站预览与托管](docs/HOSTING.md)。浏览器 USB 初装只供匹配的空白板初始化，**不是**已有设备的升级方法。
 
 ## USB 更新与分区
 
