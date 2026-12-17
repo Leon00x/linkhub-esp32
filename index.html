@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="LinkHub 是运行在 ESP32-C3 和 ML307C 上的局域网短信网关，提供浏览器控制台、通知转发和 Agent HTTP API。" />
+  <meta name="description" content="在浏览器里管理 LinkHub 短信网关、收发短信，也可授权 Agent 读取和发送短信、配置网关。" />
   <meta name="color-scheme" content="light" />
-  <title>LinkHub · 局域网短信网关</title>
+  <title>LinkHub · 开源局域网短信网关</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="./images/linkhub-logo.png" />
   <link rel="stylesheet" href="./style.css" />
   <script type="module" src="./install.js"></script>
 </head>
@@ -13,90 +14,103 @@
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="top">
     <div class="wrap nav">
-      <a class="brand" href="./" aria-label="LinkHub 首页"><span class="brand-mark" aria-hidden="true">◉</span> LinkHub</a>
+      <a class="brand" href="./" aria-label="LinkHub 首页">
+        <img class="brand-mark" src="./images/linkhub-logo.png" width="32" height="32" alt="" />
+        LinkHub
+      </a>
       <nav aria-label="主导航">
-        <a href="#install">网页刷机</a><a href="#update">USB 命令行</a><a href="https://github.com/Leon00x/linkhub-esp32">源码</a>
+        <a href="#install">网页刷机</a><a href="#update">USB 命令行</a><a href="https://github.com/Leon00x/linkhub-esp32">GitHub</a>
       </nav>
     </div>
   </header>
   <main id="main">
-    <div class="wrap">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow"><span></span> ESP32-C3 × ML307C</p>
-          <h1 id="hero-title">局域网短信网关</h1>
-          <p class="lede">把 SIM 卡的短信放进一台由你管理的小设备。用浏览器收发和查阅，按需推送到 Bark，或交给有权限的 Agent 处理。</p>
-          <div class="actions"><a class="button primary" href="#install">网页刷机</a><a class="quiet" href="#preview">看控制台</a></div>
+    <section id="install" class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-inner">
+        <p class="eyebrow">LinkHub / 开源短信网关</p>
+        <h1 id="hero-title">网页刷机</h1>
+        <p class="lede">在浏览器里管理短信网关、收发短信。<br />授权 Agent 后，它也能读取和发送短信、配置网关。</p>
+        <div class="install-first">
+          <div class="install-steps">
+            <h2>三步完成初装</h2>
+            <ol class="steps">
+              <li>用可传数据的 USB 线连接设备，在支持 Web Serial 的桌面浏览器（如 Chrome）打开此页。</li>
+              <li>确认清空设备后点击「网页刷机」，选择对应的 ESP32-C3 串口。</li>
+              <li>在弹窗中点击安装，完成后重启。立即修改初始密码，仅在可信局域网使用。</li>
+            </ol>
+            <p class="hardware">仅适用于 <strong>ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板</strong>。</p>
+          </div>
+          <article class="method install-control" aria-labelledby="web-title">
+            <header class="method-heading"><span class="eyebrow">RC 预发布 · 首次安装</span><h2 id="web-title">连接设备</h2></header>
+            <p class="warning"><strong>首次安装会清除原有数据。</strong> 要保留短信和设置，请使用 <a href="#update">USB 命令行</a>。</p>
+            <p class="small review-notice">固件及网页交互已离线验证，尚未在空白板上真机验证网页刷写。</p>
+            <p id="installStatus" class="status" role="status">正在检查浏览器及固件…</p>
+            <fieldset id="installGate" disabled>
+              <legend class="visually-hidden">网页刷机确认</legend>
+              <label class="consent"><input type="checkbox" id="installConsent" /> <span>我确认硬件匹配，并同意清除设备上的数据。</span></label>
+              <div id="installerHost" hidden>
+                <esp-web-install-button id="serialInstaller" manifest="./firmware/manifest.json">
+                  <button class="button primary" id="serialButton" slot="activate" type="button" disabled>网页刷机</button>
+                </esp-web-install-button>
+              </div>
+              <button class="button primary serial-placeholder" type="button" disabled>网页刷机</button>
+            </fieldset>
+            <noscript><p class="status">浏览器安装需要 JavaScript。也可使用 USB 命令行更新已有设备。</p></noscript>
+            <a id="downloadBundle" class="quiet download" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download>下载固件包</a>
+            <p class="small release-links"><a href="https://github.com/Leon00x/linkhub-esp32/releases/tag/v1.0.0-rc.1">RC 发布说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip">空白板安装包</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码与重建说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a></p>
+          </article>
         </div>
-        <figure class="hero-preview" id="preview">
-          <div class="preview-bar"><span class="signal" aria-hidden="true"></span><span>设备概览</span><span class="preview-badge">示例数据</span></div>
-          <img src="./images/overview.png" width="2560" height="1440" alt="LinkHub 设备概览，显示示例内网地址、移动网络、短信记录和运行时长。" fetchpriority="high" />
-        </figure>
-      </section>
-      <section id="features" aria-labelledby="features-title">
-        <p class="eyebrow">功能</p>
-        <h2 id="features-title">你能用它做什么</h2>
-        <div class="features">
-          <article><span class="feature-label">01 / 短信</span><h3>在浏览器收发短信</h3><p>本地查询收发记录，查看时间来源。短信与日志保存在设备上。</p></article>
-          <article><span class="feature-label">02 / 推送</span><h3>通知发给你指定的设备</h3><p>每个 Bark 通道可用自己的密钥；保存后只测试指定通道，不发送真实短信内容。</p></article>
-          <article><span class="feature-label">03 / 接口</span><h3>让 Agent 调用 HTTP API</h3><p>用独立的 Bearer Key 按权限授权。设备提供 Skill 说明，不需要安装额外脚本。</p></article>
+      </div>
+    </section>
+
+    <section id="preview" class="wrap section project-preview" aria-labelledby="preview-title">
+      <div class="section-heading">
+        <p class="eyebrow">设备控制台</p>
+        <h2 id="preview-title">刷好之后，短信由你管理。</h2>
+      </div>
+      <figure class="device-frame hero-preview">
+        <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span>LinkHub 控制台</span><span>设备概览 · 示例数据</span></div>
+        <img src="./images/overview.png" width="2560" height="1440" alt="LinkHub 设备概览，显示示例内网地址、移动网络、短信记录和运行时长。" loading="lazy" />
+      </figure>
+    </section>
+
+    <section id="features" class="section section-feature wrap" aria-labelledby="features-title">
+      <div class="feature-copy">
+        <p class="eyebrow">控制台</p>
+        <h2 id="features-title">管理短信网关</h2>
+        <dl class="feature-list">
+          <div><dt>浏览器</dt><dd>收发短信、查看记录，管理网关设置。</dd></div>
+          <div><dt>Agent</dt><dd>通过授权接口读取和发送短信，也能配置网关。</dd></div>
+        </dl>
+      </div>
+      <figure class="device-frame sms-preview">
+        <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span>短信中心</span><span>合成示例 · 号码已掩码</span></div>
+        <img src="./images/sms.png" width="2560" height="1440" alt="LinkHub 短信页，含发送表单、掩码号码和三条合成的示例记录。" loading="lazy" />
+      </figure>
+    </section>
+
+    <section id="update" class="install-band" aria-labelledby="update-title">
+      <div class="wrap section">
+        <div class="section-heading">
+          <p class="eyebrow">已有设备</p>
+          <h2 id="update-title">USB 命令行</h2>
+          <p>先备份，再从源码构建更新；现有的短信和设置会保留。</p>
         </div>
-        <figure class="sms-preview">
-          <img src="./images/sms.png" width="2560" height="1440" alt="LinkHub 短信页，含发送表单、掩码号码和三条合成的示例记录。" loading="lazy" />
-          <figcaption>短信控制台 · 示例内容，号码已掩码</figcaption>
-        </figure>
-      </section>
-      <section id="install" class="install" aria-labelledby="install-title">
-        <div class="install-intro">
-          <p class="eyebrow">方法一 · 首次安装</p>
-          <h2 id="install-title">网页刷机</h2>
-          <p>仅用于 <strong>ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板</strong>。不要仅凭芯片型号给其他板子刷机。</p>
-          <ol class="steps">
-            <li>用可传数据的 USB 线连接设备，在支持 Web Serial 的桌面浏览器（如 Chrome）打开本页。</li>
-            <li>确认接受清空设备，点击「网页刷机」，选择对应的 ESP32-C3 串口。</li>
-            <li>在弹窗中点击安装，等待完成后重启，不要中途拔线。登录后立即修改初始密码，只在可信、隔离的局域网使用。</li>
-          </ol>
-        </div>
-        <div class="install-panel">
-          <p class="panel-label">网页刷机 · USB · RC 预发布</p>
-          <h3>仅用于首次安装</h3>
-          <p class="warning"><strong>首次安装会清除原有数据。</strong> 已有设备想保留短信和设置，请用下方 USB 命令行更新。</p>
-          <p class="small"><strong>实验性初装：</strong>固件构建和网页交互已离线验证；空白板没有做过真机网页刷写测试。只给上述匹配型号的空白板尝试。</p>
-          <p id="installStatus" class="status" role="status">正在检查浏览器及本地固件…</p>
-          <fieldset id="installGate" disabled>
-            <label class="consent"><input type="checkbox" id="installConsent" /> <span>我确认硬件匹配，并接受此设备的数据被清除。</span></label>
-            <div id="installerHost" hidden>
-              <esp-web-install-button id="serialInstaller" manifest="./firmware/manifest.json">
-                <button class="button primary" id="serialButton" slot="activate" type="button" disabled>网页刷机</button>
-              </esp-web-install-button>
-            </div>
-          </fieldset>
-          <noscript><p class="status">浏览器安装需要 JavaScript。也可使用下方 USB 命令行方式。</p></noscript>
-          <p class="small install-foot">网页不会自动连接设备。<a href="#update">使用 USB 命令行</a> <a id="downloadBundle" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download>下载固件包</a></p>
-          <p class="small"><a href="https://github.com/Leon00x/linkhub-esp32/releases/tag/v1.0.0-rc.1">RC 发布说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip">空白板安装包</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码与重建说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a></p>
-        </div>
-      </section>
-      <section id="update" aria-labelledby="update-title">
-        <p class="eyebrow">方法二 · 已有设备</p>
-        <h2 id="update-title">USB 命令行</h2>
-        <div class="update-grid">
-          <article id="source-build">
-            <h3>从源码构建并更新</h3>
-            <p class="small">也可下载 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip">RC 保留数据更新包</a>。发布页同时提供<a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码</a>和 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a>。</p>
-            <p>下载<a href="https://github.com/Leon00x/linkhub-esp32">项目源码</a>，安装 <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a>。连上设备，在源码根目录运行：</p>
-            <pre><code>PORT=/dev/cu.usbmodemXXXX
+        <article class="method cli-method">
+          <p>安装 <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a>，连上设备，在<a href="https://github.com/Leon00x/linkhub-esp32">项目源码</a>根目录运行：</p>
+          <pre class="command" id="source-build"><code>PORT=/dev/cu.usbmodemXXXX
 pio run -e makergo_esp32c3_supermini -t upload --upload-port "$PORT"
 pio run -e makergo_esp32c3_supermini -t uploadfs --upload-port "$PORT"</code></pre>
-            <p class="small">替换成实际端口（Windows 如 <code>COM3</code>）。这两条命令会构建并更新已有 LinkHub，保留短信和设置。先备份；工具报不匹配就停止，不要强刷。空白板请用上方网页初装。</p>
-          </article>
-          <article class="faq">
-            <details open><summary>找不到串口？</summary><p>换一根数据线，关闭正在占用串口的程序。板卡若使用 USB 转串口桥，请按芯片型号安装驱动。</p></details>
-            <details><summary>进不了下载模式？</summary><p>按住 BOOT，按一下 RESET，再松开 BOOT 并重新选择串口；具体以板卡说明为准。</p></details>
-          </article>
+          <p class="small">换成实际端口（Windows 如 <code>COM3</code>）。工具报不匹配就停止，不要强刷。</p>
+          <p class="small">也可下载 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip">RC 保留数据更新包</a>。发布页同时提供<a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码</a>和 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a>。</p>
+        </article>
+
+        <div class="faq">
+          <details><summary>找不到串口？</summary><p>换一根能传数据的线，关闭占用串口的程序。若板卡用 USB 转串口桥，请按芯片型号装驱动。</p></details>
+          <details><summary>进不了下载模式？</summary><p>按住 BOOT，按一下 RESET，再松开 BOOT 并重选串口；以板卡说明为准。</p></details>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   </main>
-  <footer><div class="wrap footer"><span>LinkHub · ESP32-C3 短信网关</span><span>LinkHub v1.0.0-rc.1 · 预发布，空白板网页初装尚未真机验证。</span></div></footer>
+  <footer><div class="wrap footer"><span>LinkHub · v1.0.0-rc.1</span><a href="https://github.com/Leon00x/linkhub-esp32">GitHub</a></div></footer>
 </body>
 </html>
