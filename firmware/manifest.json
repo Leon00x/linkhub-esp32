@@ -1,0 +1,32 @@
+{
+  "name": "LinkHub ESP32-C3 blank-board review",
+  "version": "1.0.0-d02cc8e-review",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [
+        {
+          "path": "1.0.0-d02cc8e-review/parts/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "1.0.0-d02cc8e-review/parts/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "1.0.0-d02cc8e-review/parts/firmware.bin",
+          "offset": 65536
+        },
+        {
+          "path": "1.0.0-d02cc8e-review/parts/userdata-empty.bin",
+          "offset": 3014656
+        },
+        {
+          "path": "1.0.0-d02cc8e-review/parts/littlefs.bin",
+          "offset": 3866624
+        }
+      ]
+    }
+  ]
+}
