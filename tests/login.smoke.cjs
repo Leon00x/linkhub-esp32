@@ -43,7 +43,9 @@ const server = http.createServer(async (req, res) => {
   if (!String(req.headers.cookie).includes("fixture_session=signed-in")) {
     return redirect("/login?next=" + encodeURIComponent(url.pathname));
   }
-  return serve('<!doctype html><title>LinkHub fixture</title><h1>Fixture private console</h1><script src="/shared.js"></script>');
+  const html = fs.readFileSync("data/wifi.html", "utf8");
+  const shell = html.slice(0,html.indexOf('<main class="main">'));
+  return serve(shell + '<main class="main"><h1>Fixture private console</h1></main><script src="/shared.js"></script></body></html>');
 });
 
 (async () => {
@@ -93,6 +95,7 @@ const server = http.createServer(async (req, res) => {
     await page.getByRole("heading",{name:"Fixture private console"}).waitFor();
     assert.equal((await page.context().cookies()).find(c => c.name === "fixture_session").httpOnly, true);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+    await page.waitForFunction(() => !!window.SMSF);
     expire = true;
     await page.evaluate(() => { window.SMSF.api("/api/check").catch(() => {}); });
     await page.waitForURL("**/login?next=%2Fwifi");

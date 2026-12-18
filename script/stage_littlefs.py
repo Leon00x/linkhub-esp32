@@ -6,6 +6,8 @@ import atexit
 import gzip
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from SCons.Script import COMMAND_LINE_TARGETS
@@ -19,6 +21,8 @@ def stage_filesystem():
     if not source.is_dir():
         raise RuntimeError("[littlefs] Project data directory is missing")
 
+    subprocess.run([sys.executable, str(project / "script" / "admin_shell.py"), "--check"], check=True)
+
     temp = TemporaryDirectory(prefix="linkhub-littlefs-")
     atexit.register(temp.cleanup)
     staged = Path(temp.name) / "data"
@@ -27,6 +31,9 @@ def stage_filesystem():
     skills = project / "skills"
     if skills.is_dir():
         shutil.copytree(skills, staged / "skills", dirs_exist_ok=True, ignore=ignore)
+    sys.path.insert(0, str(project / "script"))
+    from admin_i18n import stage_admin_i18n
+    stage_admin_i18n(source, staged)
     count = 0
     for asset in staged.iterdir():
         if asset.is_file() and asset.suffix in {".html", ".css", ".js"}:

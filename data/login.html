@@ -47,14 +47,15 @@
     </main>
     <script>
       (function () {
+        var LH = window.LH || function (zh) { return zh; };
         var params = new URLSearchParams(location.search);
         var allowed = ["/", "/push", "/mobile", "/wifi", "/sms", "/agents", "/tools/diagnostics", "/tools/ota", "/tools/maintenance", "/settings"];
         var next = params.get("next");
         if (allowed.indexOf(next) !== -1) document.getElementById("login-next").value = next;
         var code = params.get("error");
-        var message = code === "invalid" ? "登录失败，请检查账号和密码后重试。" :
-          code === "rate" ? "登录尝试过于频繁，请稍后重试。" :
-          code === "unavailable" ? "设备暂时无法登录，请稍后重试。" : "";
+        var message = code === "invalid" ? LH("登录失败，请检查账号和密码后重试。", "Sign-in failed. Check your username and password, then try again.") :
+          code === "rate" ? LH("登录尝试过于频繁，请稍后重试。", "Too many sign-in attempts. Try again later.") :
+          code === "unavailable" ? LH("设备暂时无法登录，请稍后重试。", "This device is temporarily unable to sign you in. Try again later.") : "";
         if (message) {
           var alert = document.getElementById("login-error");
           alert.textContent = message;
