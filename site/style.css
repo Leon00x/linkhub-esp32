@@ -163,3 +163,51 @@ footer { border-top: 1px solid var(--line); }
   .hero h1 { font-size: 2.5rem; }
   .install-first { margin-top: 24px; }
 }
+
+/* Site preferences never affect installer state or device settings. */
+html:not([lang="en"]) .lang-en,
+html[lang="en"] .lang-zh { display: none !important; }
+.site-preferences { display: flex; align-items: center; gap: 4px; }
+.nav nav { margin-inline-start: auto; }
+.preference {
+  min-width: 44px; min-height: 44px; padding: 6px 8px; display: inline-flex; align-items: center;
+  justify-content: center; background: transparent; color: var(--muted); border: 1px solid transparent;
+  border-radius: 6px; font-weight: 650; font-size: .8125rem; cursor: pointer;
+}
+.preference:hover { background: var(--surface); color: var(--ink); }
+.preference[aria-pressed="true"] { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.theme-sun, [data-appearance="dark"] .theme-moon { display: none; }
+[data-appearance="dark"] .theme-sun { display: block; }
+:root {
+  --chrome: #fbfaf6;
+  --card: #fff;
+  --button-ink: #fff;
+  --rail: #829993;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark; --page: #111b1e; --ink: #e8eeec; --muted: #b6c7c4; --muted-light: #aabeba;
+  --line: #405554; --accent: #a5c9d4; --accent-hover: #c2dee4; --surface: #1a2a2d; --panel: #203236;
+  --disabled-bg: #334749; --disabled-ink: #c1cfcb; --screen: #27383a; --warning-ink: #f4d4a5;
+  --warning-bg: #3c2b20; --warning-rule: #e3a966; --chrome: #162225; --card: #1b292c;
+  --button-ink: #12292f; --rail: #789794;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark; --page: #111b1e; --ink: #e8eeec; --muted: #b6c7c4; --muted-light: #aabeba;
+    --line: #405554; --accent: #a5c9d4; --accent-hover: #c2dee4; --surface: #1a2a2d; --panel: #203236;
+    --disabled-bg: #334749; --disabled-ink: #c1cfcb; --screen: #27383a; --warning-ink: #f4d4a5;
+    --warning-bg: #3c2b20; --warning-rule: #e3a966; --chrome: #162225; --card: #1b292c;
+    --button-ink: #12292f; --rail: #789794;
+  }
+}
+.top, .frame-top, .agent-demo .frame-top { background: var(--chrome); }
+.skip, .device-frame, .agent-demo, .method:not(.install-control) { background: var(--card); }
+.agent-prompt { background: var(--panel); }
+.primary:not(:disabled) { color: var(--button-ink); }
+.gateway-rail span::before, .gateway-rail span::after { border-color: var(--rail); }
+[data-appearance="dark"] :is(.brand-mark, .gateway-rail img) { background: #dce5e2; border-radius: 6px; }
+@media (max-width: 560px) {
+  .nav { padding-block: 8px; gap: 0 8px; }
+  .nav nav { order: 2; flex-basis: 100%; padding-block: 8px; margin: 0; gap: 12px 20px; }
+  .site-preferences { margin-inline-start: auto; }
+}
