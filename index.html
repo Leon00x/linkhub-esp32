@@ -4,48 +4,63 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="在浏览器里管理 LinkHub 短信网关、收发短信，也可授权 Agent 读取和发送短信、配置网关。" />
-  <meta name="color-scheme" content="light" />
+  <meta name="color-scheme" content="light dark" />
   <title>LinkHub · 开源局域网短信网关</title>
   <link rel="icon" type="image/png" sizes="96x96" href="./images/linkhub-logo.png" />
+  <script>
+    try {
+      const lang = localStorage.getItem('linkhub-site-language');
+      const theme = localStorage.getItem('linkhub-site-theme');
+      if (lang === 'en') document.documentElement.lang = 'en';
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
   <link rel="stylesheet" href="./style.css" />
   <script type="module" src="./install.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">跳到主要内容</a>
+  <a class="skip" href="#main"><span class="lang-zh">跳到主要内容</span><span class="lang-en" lang="en">Skip to main content</span></a>
   <header class="top">
     <div class="wrap nav">
-      <a class="brand" href="./" aria-label="LinkHub 首页">
+      <a class="brand" href="./" aria-label="LinkHub 首页" data-aria-label-en="LinkHub home">
         <img class="brand-mark" src="./images/linkhub-logo.png" width="32" height="32" alt="" />
         LinkHub
       </a>
-      <nav aria-label="主导航">
-        <a href="#install">网页刷机</a><a href="#update">USB 命令行</a><a href="https://github.com/Leon00x/linkhub-esp32">GitHub</a>
+      <nav aria-label="主导航" data-aria-label-en="Main navigation">
+        <a href="#install"><span class="lang-zh">网页刷机</span><span class="lang-en" lang="en">Web installer</span></a><a href="#update"><span class="lang-zh">USB 命令行</span><span class="lang-en" lang="en">USB command line</span></a><a href="https://github.com/Leon00x/linkhub-esp32">GitHub</a>
       </nav>
+      <div class="site-preferences" hidden>
+        <button class="preference" type="button" id="languageToggle" aria-label="Switch to English"><span class="lang-zh" lang="en">EN</span><span class="lang-en" lang="zh-CN">中文</span></button>
+        <button class="preference theme-toggle" type="button" id="themeToggle" aria-label="夜间模式" aria-pressed="false">
+          <svg class="theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20.9 14.2A8.8 8.8 0 0 1 9.8 3.1a9 9 0 1 0 11.1 11.1Z"/></svg>
+          <svg class="theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+        </button>
+      </div>
     </div>
   </header>
   <main id="main">
     <section id="install" class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-inner">
-        <h1 id="hero-title">开源短信网关</h1>
-        <p class="lede">在浏览器收发短信、管理网关，也可以授权 Agent 操作。</p>
+        <h1 id="hero-title"><span class="lang-zh">开源短信网关</span><span class="lang-en" lang="en">Open-source SMS gateway</span></h1>
+        <p class="lede"><span class="lang-zh">在浏览器收发短信、管理网关，也可以授权 Agent 操作。</span><span class="lang-en" lang="en">Send and receive SMS in your browser, manage your gateway, or give an agent permission to operate it.</span></p>
         <div class="install-first">
           <div class="install-steps">
-            <h2>三步完成初装</h2>
+            <h2><span class="lang-zh">三步完成初装</span><span class="lang-en" lang="en">First install in three steps</span></h2>
             <ol class="steps">
-              <li>用可传数据的 USB 线连接设备，在支持 Web Serial 的桌面浏览器（如 Chrome）打开此页。</li>
-              <li>确认清空设备后点击「网页刷机」，选择对应的 ESP32-C3 串口。</li>
-              <li>在弹窗中点击安装，完成后重启。立即修改初始密码，仅在可信局域网使用。</li>
+              <li><span class="lang-zh">用可传数据的 USB 线连接设备，在支持 Web Serial 的桌面浏览器（如 Chrome）打开此页。</span><span class="lang-en" lang="en">Use a USB data cable and open this page in a Web Serial desktop browser, such as Chrome.</span></li>
+              <li><span class="lang-zh">确认清空设备后点击「网页刷机」，选择对应的 ESP32-C3 串口。</span><span class="lang-en" lang="en">Confirm the erase, click Web installer, and select the ESP32-C3 serial port.</span></li>
+              <li><span class="lang-zh">在弹窗中点击安装，完成后重启。立即修改初始密码，仅在可信局域网使用。</span><span class="lang-en" lang="en">Click Install, then reboot. Change the default password immediately and use a trusted local network.</span></li>
             </ol>
-            <p class="hardware">仅适用于 <strong>ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板</strong>。</p>
+            <p class="hardware"><span class="lang-zh">仅适用于</span><span class="lang-en" lang="en">Compatible hardware only:</span> <strong><span class="lang-zh">ESP32-C3 SuperMini 兼容 4 MiB Flash + ML307C-DC-EM 一体板</span><span class="lang-en" lang="en">an integrated ESP32-C3 SuperMini-compatible board with 4 MiB flash and an ML307C-DC-EM modem</span></strong><span class="lang-zh">。</span><span class="lang-en" lang="en">.</span></p>
           </div>
           <article class="method install-control" aria-labelledby="web-title">
-            <header class="method-heading"><span class="eyebrow">RC 预发布 · 首次安装</span><h2 id="web-title">连接设备</h2></header>
-            <p class="warning"><strong>首次安装会清除原有数据。</strong> 要保留短信和设置，请使用 <a href="#update">USB 命令行</a>。</p>
-            <p class="small review-notice">固件及网页交互已离线验证，尚未在空白板上真机验证网页刷写。</p>
+            <header class="method-heading"><span class="eyebrow"><span class="lang-zh">RC 预发布 · 首次安装</span><span class="lang-en" lang="en">Release candidate · First install</span></span><h2 id="web-title"><span class="lang-zh">连接设备</span><span class="lang-en" lang="en">Connect your device</span></h2></header>
+            <p class="warning"><strong><span class="lang-zh">首次安装会清除原有数据。</span><span class="lang-en" lang="en">A first-time installation erases existing data.</span></strong> <span class="lang-zh">要保留短信和设置，请使用</span><span class="lang-en" lang="en">To keep messages and settings, use the</span> <a href="#update"><span class="lang-zh">USB 命令行</span><span class="lang-en" lang="en">USB command line</span></a><span class="lang-zh">。</span><span class="lang-en" lang="en">.</span></p>
+            <p class="small review-notice"><span class="lang-zh">固件及网页交互已离线验证，尚未在空白板上真机验证网页刷写。</span><span class="lang-en" lang="en">The firmware and web installer were verified offline. Browser flashing has not yet been tested on physical blank hardware.</span></p>
             <p id="installStatus" class="status" role="status">正在检查浏览器及固件…</p>
             <fieldset id="installGate" disabled>
-              <legend class="visually-hidden">网页刷机确认</legend>
-              <label class="consent"><input type="checkbox" id="installConsent" /> <span>我确认硬件匹配，并同意清除设备上的数据。</span></label>
+              <legend class="visually-hidden"><span class="lang-zh">网页刷机确认</span><span class="lang-en" lang="en">Web installation confirmation</span></legend>
+              <label class="consent"><input type="checkbox" id="installConsent" /> <span><span class="lang-zh">我确认硬件匹配，并同意清除设备上的数据。</span><span class="lang-en" lang="en">I confirm my hardware matches and agree to erase data on this device.</span></span></label>
               <div id="installerHost" hidden>
                 <esp-web-install-button id="serialInstaller" manifest="./firmware/manifest.json">
                   <button class="button primary" id="serialButton" slot="activate" type="button" disabled>网页刷机</button>
@@ -53,9 +68,9 @@
               </div>
               <button class="button primary serial-placeholder" type="button" disabled>网页刷机</button>
             </fieldset>
-            <noscript><p class="status">浏览器安装需要 JavaScript。也可使用 USB 命令行更新已有设备。</p></noscript>
-            <a id="downloadBundle" class="quiet download" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download>下载固件包</a>
-            <p class="small release-links"><a href="https://github.com/Leon00x/linkhub-esp32/releases/tag/v1.0.0-rc.1">RC 发布说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip">空白板安装包</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码与重建说明</a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a></p>
+            <noscript><p class="status"><span class="lang-zh">浏览器安装需要 JavaScript。也可使用 USB 命令行更新已有设备。</span><span class="lang-en" lang="en">Browser installation requires JavaScript. For an existing device, use the USB command line instead.</span></p></noscript>
+            <a id="downloadBundle" class="quiet download" href="./firmware/LinkHub-ESP32C3-ML307C-review.zip" hidden download><span class="lang-zh">下载固件包</span><span class="lang-en" lang="en">Download firmware bundle</span></a>
+            <p class="small release-links"><a href="https://github.com/Leon00x/linkhub-esp32/releases/tag/v1.0.0-rc.1"><span class="lang-zh">RC 发布说明</span><span class="lang-en" lang="en">RC release notes</span></a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-fresh-review.zip"><span class="lang-zh">空白板安装包</span><span class="lang-en" lang="en">Fresh-install package</span></a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip"><span class="lang-zh">对应源码与重建说明</span><span class="lang-en" lang="en">Matching source and rebuild guide</span></a> · <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a></p>
           </article>
         </div>
       </div>
@@ -63,66 +78,66 @@
 
     <section id="features" class="wrap section feature-section" aria-labelledby="features-title">
       <div class="section-heading feature-heading">
-        <p class="eyebrow">功能</p>
-        <h2 id="features-title">一个网关，两种用法</h2>
+        <p class="eyebrow"><span class="lang-zh">功能</span><span class="lang-en" lang="en">Features</span></p>
+        <h2 id="features-title"><span class="lang-zh">一个网关，两种用法</span><span class="lang-en" lang="en">One gateway, two ways to use it</span></h2>
       </div>
       <div class="gateway-stage">
         <div class="gateway-entry browser-entry">
-          <h3>浏览器控制台</h3>
-          <p>收发短信、查看记录、管理设置。</p>
+          <h3><span class="lang-zh">浏览器控制台</span><span class="lang-en" lang="en">Browser console</span></h3>
+          <p><span class="lang-zh">收发短信、查看记录、管理设置。</span><span class="lang-en" lang="en">Send and receive SMS, check your history, and manage settings.</span></p>
           <figure class="device-frame">
-            <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span>短信中心</span><span>示例数据</span></div>
-            <img src="./images/sms.png" width="2560" height="1440" alt="LinkHub 短信控制台，显示发送表单和号码已掩码的短信记录。" loading="lazy" />
+            <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span><span class="lang-zh">短信中心</span><span class="lang-en" lang="en">SMS center</span></span><span><span class="lang-zh">示例数据</span><span class="lang-en" lang="en">Sample data</span></span></div>
+            <img src="./images/sms.png" width="2560" height="1440" alt="LinkHub 短信控制台，显示发送表单和号码已掩码的短信记录。" data-alt-en="LinkHub SMS console showing a send form and example messages with masked numbers." loading="lazy" />
           </figure>
         </div>
         <div class="gateway-entry agent-entry">
-          <h3>授权 Agent</h3>
-          <p>通过接口操作网关。</p>
+          <h3><span class="lang-zh">授权 Agent</span><span class="lang-en" lang="en">Authorized agent</span></h3>
+          <p><span class="lang-zh">通过接口操作网关。</span><span class="lang-en" lang="en">Operate the gateway through its API.</span></p>
           <figure class="agent-demo">
-            <figcaption class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span>短信查询</span><span>对话示例</span></figcaption>
+            <figcaption class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span><span class="lang-zh">短信查询</span><span class="lang-en" lang="en">SMS lookup</span></span><span><span class="lang-zh">对话示例</span><span class="lang-en" lang="en">Example conversation</span></span></figcaption>
             <div class="agent-dialogue">
-              <div class="agent-prompt"><span>你</span><p>帮我看看最近的短信。</p></div>
-              <div class="agent-response"><span>Agent</span><p>读到了 3 条短信。最新一条是设备自检通知。</p></div>
+              <div class="agent-prompt"><span><span class="lang-zh">你</span><span class="lang-en" lang="en">You</span></span><p><span class="lang-zh">帮我看看最近的短信。</span><span class="lang-en" lang="en">Show me my recent messages.</span></p></div>
+              <div class="agent-response"><span>Agent</span><p><span class="lang-zh">读到了 3 条短信。最新一条是设备自检通知。</span><span class="lang-en" lang="en">I found 3 messages. The latest is a device self-check notice.</span></p></div>
             </div>
           </figure>
-          <p class="agent-capabilities">读取短信 · 发送短信 · 配置网关</p>
+          <p class="agent-capabilities"><span class="lang-zh">读取短信 · 发送短信 · 配置网关</span><span class="lang-en" lang="en">Read SMS · Send SMS · Configure the gateway</span></p>
         </div>
         <div class="gateway-rail">
-          <span><img src="./images/linkhub-logo.png" width="24" height="24" alt="" /> 同一台 LinkHub 网关</span>
+          <span><img src="./images/linkhub-logo.png" width="24" height="24" alt="" /><span class="lang-zh">同一台 LinkHub 网关</span><span class="lang-en" lang="en">The same LinkHub gateway</span></span>
         </div>
       </div>
     </section>
 
     <section id="preview" class="wrap section project-preview" aria-labelledby="preview-title">
       <div class="section-heading">
-        <p class="eyebrow">设备控制台</p>
-        <h2 id="preview-title">刷好之后，短信由你管理。</h2>
+        <p class="eyebrow"><span class="lang-zh">设备控制台</span><span class="lang-en" lang="en">Device console</span></p>
+        <h2 id="preview-title"><span class="lang-zh">刷好之后，短信由你管理。</span><span class="lang-en" lang="en">Once installed, your messages are yours to manage.</span></h2>
       </div>
       <figure class="device-frame hero-preview">
-        <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span>LinkHub 控制台</span><span>设备概览 · 示例数据</span></div>
-        <img src="./images/overview.png" width="2560" height="1440" alt="LinkHub 设备概览，显示示例内网地址、移动网络、短信记录和运行时长。" loading="lazy" />
+        <div class="frame-top"><span class="frame-label"><span class="frame-mark" aria-hidden="true"></span><span class="lang-zh">LinkHub 控制台</span><span class="lang-en" lang="en">LinkHub console</span></span><span><span class="lang-zh">设备概览 · 示例数据</span><span class="lang-en" lang="en">Device overview · Sample data</span></span></div>
+        <img src="./images/overview.png" width="2560" height="1440" alt="LinkHub 设备概览，显示示例内网地址、移动网络、短信记录和运行时长。" data-alt-en="LinkHub device overview showing a sample local address, mobile network, SMS history, and uptime." loading="lazy" />
       </figure>
     </section>
 
     <section id="update" class="install-band" aria-labelledby="update-title">
       <div class="wrap section">
         <div class="section-heading">
-          <p class="eyebrow">已有设备</p>
-          <h2 id="update-title">USB 命令行</h2>
-          <p>先备份，再从源码构建更新；现有的短信和设置会保留。</p>
+          <p class="eyebrow"><span class="lang-zh">已有设备</span><span class="lang-en" lang="en">Existing devices</span></p>
+          <h2 id="update-title"><span class="lang-zh">USB 命令行</span><span class="lang-en" lang="en">USB command line</span></h2>
+          <p><span class="lang-zh">先备份，再从源码构建更新；现有的短信和设置会保留。</span><span class="lang-en" lang="en">Back up first, then build the update from source. This method preserves existing messages and settings.</span></p>
         </div>
         <article class="method cli-method">
-          <p>安装 <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a>，连上设备，在<a href="https://github.com/Leon00x/linkhub-esp32">项目源码</a>根目录运行：</p>
+          <p><span class="lang-zh">安装</span><span class="lang-en" lang="en">Install</span> <a href="https://docs.platformio.org/en/latest/core/installation/index.html">PlatformIO Core</a><span class="lang-zh">，连上设备，在</span><span class="lang-en" lang="en">, connect your device, and run these commands from the</span> <a href="https://github.com/Leon00x/linkhub-esp32"><span class="lang-zh">项目源码</span><span class="lang-en" lang="en">project source</span></a><span class="lang-zh">根目录运行：</span><span class="lang-en" lang="en"> root:</span></p>
           <pre class="command" id="source-build"><code>PORT=/dev/cu.usbmodemXXXX
 pio run -e makergo_esp32c3_supermini -t upload --upload-port "$PORT"
 pio run -e makergo_esp32c3_supermini -t uploadfs --upload-port "$PORT"</code></pre>
-          <p class="small">换成实际端口（Windows 如 <code>COM3</code>）。工具报不匹配就停止，不要强刷。</p>
-          <p class="small">也可下载 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip">RC 保留数据更新包</a>。发布页同时提供<a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip">对应源码</a>和 <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a>。</p>
+          <p class="small"><span class="lang-zh">换成实际端口（Windows 如</span><span class="lang-en" lang="en">Replace the placeholder with your actual port (for example,</span> <code>COM3</code><span class="lang-zh">）。工具报不匹配就停止，不要强刷。</span><span class="lang-en" lang="en"> on Windows). If the tool reports a mismatch, stop and do not force the update.</span></p>
+          <p class="small"><span class="lang-zh">也可下载</span><span class="lang-en" lang="en">You can also download the</span> <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-ESP32C3-ML307C-preserve-data-review.zip"><span class="lang-zh">RC 保留数据更新包</span><span class="lang-en" lang="en">data-preserving RC update package</span></a><span class="lang-zh">。发布页同时提供</span><span class="lang-en" lang="en">. The release also includes the</span> <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/LinkHub-d02cc8e-corresponding-source-review.zip"><span class="lang-zh">对应源码</span><span class="lang-en" lang="en">matching source</span></a> <span class="lang-zh">和</span><span class="lang-en" lang="en">and</span> <a href="https://github.com/Leon00x/linkhub-esp32/releases/download/v1.0.0-rc.1/SHA256SUMS">SHA‑256</a><span class="lang-zh">。</span><span class="lang-en" lang="en">.</span></p>
         </article>
 
         <div class="faq">
-          <details><summary>找不到串口？</summary><p>换一根能传数据的线，关闭占用串口的程序。若板卡用 USB 转串口桥，请按芯片型号装驱动。</p></details>
-          <details><summary>进不了下载模式？</summary><p>按住 BOOT，按一下 RESET，再松开 BOOT 并重选串口；以板卡说明为准。</p></details>
+          <details><summary><span class="lang-zh">找不到串口？</span><span class="lang-en" lang="en">Can't find the serial port?</span></summary><p><span class="lang-zh">换一根能传数据的线，关闭占用串口的程序。若板卡用 USB 转串口桥，请按芯片型号装驱动。</span><span class="lang-en" lang="en">Try a USB data cable and close programs using the serial port. If your board uses a USB-to-serial bridge, install the driver for that chip.</span></p></details>
+          <details><summary><span class="lang-zh">进不了下载模式？</span><span class="lang-en" lang="en">Can't enter download mode?</span></summary><p><span class="lang-zh">按住 BOOT，按一下 RESET，再松开 BOOT 并重选串口；以板卡说明为准。</span><span class="lang-en" lang="en">Hold BOOT, press RESET, then release BOOT and select the port again. Follow your board's instructions.</span></p></details>
         </div>
       </div>
     </section>

@@ -24,10 +24,76 @@ let modulePromise;
 let version;
 let ready = false;
 
-function announce(text, state) {
-  status.textContent = text;
+const messages = {
+  checking: ["正在检查浏览器及固件…", "Checking your browser and the firmware…"],
+  unavailable: ["网页刷机暂不可用：本站尚未提供安装固件。已有设备可用下方 USB 命令行更新。", "Web installation is unavailable: no firmware is published here yet. For an existing device, use the USB command line below."],
+  insecure: ["此页面不是安全环境。通过 HTTPS 打开，或使用下方 USB 命令行方式。", "This page is not in a secure context. Open it over HTTPS or use the USB command line below."],
+  unsupported: ["当前浏览器不支持 Web Serial。换用受支持的桌面浏览器，或使用下方 USB 命令行方式。", "This browser does not support Web Serial. Switch to a supported desktop browser or use the USB command line below."],
+  available: [() => "ESP32-C3 安装固件可用 · " + version + "。请先确认同意清空设备。", () => "ESP32-C3 installation firmware available · " + version + ". Confirm that this device may be erased."],
+  invalid: ["未找到完整且匹配的本地初装固件。不会打开串口，请使用完整评审包或 USB 命令行方式。", "A complete matching firmware bundle could not be found. No serial port will be opened. Use the complete review bundle or the USB command line."],
+  loading: ["正在加载浏览器安装组件，不会打开串口。", "Loading the browser installer. No serial port will be opened."],
+  ready: ["准备就绪。点击「网页刷机」选择设备串口。", "Ready. Click Web installer to choose your device's serial port."],
+  component: ["无法加载浏览器安装组件，请检查网络后再试，或使用 USB 命令行方式。", "The browser installer could not load. Check your connection and retry, or use the USB command line."]
+};
+let statusKey = "checking";
+
+function renderStatus() {
+  const message = messages[statusKey][document.documentElement.lang === "en" ? 1 : 0];
+  status.textContent = typeof message === "function" ? message() : message;
+}
+
+function announce(key, state) {
+  statusKey = key;
+  renderStatus();
   status.dataset.state = state;
 }
+
+function initializeSitePreferences() {
+  const root = document.documentElement;
+  const language = $("languageToggle");
+  const theme = $("themeToggle");
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  const attrs = [...document.querySelectorAll("[data-aria-label-en], [data-alt-en]")].map(node => {
+    const name = node.hasAttribute("data-alt-en") ? "alt" : "aria-label";
+    return {node, name, zh: node.getAttribute(name), en: node.getAttribute("data-" + name + "-en")};
+  });
+  const description = document.querySelector('meta[name="description"]');
+  const descriptionZh = description.content;
+  const save = (key, value) => { try { localStorage.setItem("linkhub-site-" + key, value); } catch {} };
+
+  function update() {
+    const en = root.lang === "en";
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : systemTheme.matches;
+    root.dataset.appearance = dark ? "dark" : "light";
+    for (const {node, name, zh, en: english} of attrs) node.setAttribute(name, en ? english : zh);
+    document.title = en ? "LinkHub · Open-source local SMS gateway" : "LinkHub · 开源局域网短信网关";
+    description.content = en ? "Send and receive SMS in your browser, manage your LinkHub gateway, or grant an agent access." : descriptionZh;
+    language.setAttribute("aria-label", en ? "切换到中文" : "Switch to English");
+    language.title = en ? "切换到中文" : "Switch to English";
+    theme.setAttribute("aria-label", en ? "Dark mode" : "夜间模式");
+    theme.setAttribute("aria-pressed", String(dark));
+    theme.title = en ? (dark ? "Switch to light mode" : "Switch to dark mode") : (dark ? "切换到日间模式" : "切换到夜间模式");
+    const installAction = en ? "Web installer" : "网页刷机";
+    button.textContent = installAction;
+    document.querySelector(".serial-placeholder").textContent = installAction;
+    renderStatus();
+  }
+
+  language.addEventListener("click", () => {
+    root.lang = root.lang === "en" ? "zh-CN" : "en";
+    save("language", root.lang);
+    update();
+  });
+  theme.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.appearance === "dark" ? "light" : "dark";
+    save("theme", root.dataset.theme);
+    update();
+  });
+  systemTheme.addEventListener("change", update);
+  update();
+  language.parentElement.hidden = false;
+}
+initializeSitePreferences();
 
 async function readForWebsite(url, options = {}) {
   const controller = new AbortController();
@@ -78,24 +144,24 @@ async function fileExists(url) {
 
 async function initialize() {
   if (document.documentElement.dataset.firmwareRelease === "disabled") {
-    announce("网页刷机暂不可用：本站尚未提供安装固件。已有设备可用下方 USB 命令行更新。", "unavailable");
+    announce("unavailable", "unavailable");
     return;
   }
   if (isServed) {
     fileExists(bundleUrl).then(found => { download.hidden = !found; });
   }
   if (!isServed || !window.isSecureContext) {
-    announce("此页面不是安全环境。通过 HTTPS 打开，或使用下方 USB 命令行方式。", "error");
+    announce("insecure", "error");
     return;
   }
   if (!("serial" in navigator)) {
-    announce("当前浏览器不支持 Web Serial。换用受支持的桌面浏览器，或使用下方 USB 命令行方式。", "error");
+    announce("unsupported", "error");
     return;
   }
   try {
     const response = await readForWebsite(manifestUrl);
     if (response.status === 404) {
-      announce("网页刷机暂不可用：本站尚未提供安装固件。已有设备可用下方 USB 命令行更新。", "unavailable");
+      announce("unavailable", "unavailable");
       return;
     }
     if (!response.ok) throw Error("manifest unavailable");
@@ -107,9 +173,9 @@ async function initialize() {
     installer.setAttribute("manifest", manifestUrl.href);
     ready = true;
     gate.disabled = false;
-    announce("ESP32-C3 安装固件可用 · " + version + "。请先确认同意清空设备。", "ready");
+    announce("available", "ready");
   } catch {
-    announce("未找到完整且匹配的本地初装固件。不会打开串口，请使用完整评审包或 USB 命令行方式。", "error");
+    announce("invalid", "error");
   }
 }
 
@@ -119,10 +185,10 @@ consent.addEventListener("change", async () => {
   host.hidden = true;
   if (!ready) return;
   if (!consent.checked) {
-    announce("ESP32-C3 安装固件可用 · " + version + "。请先确认同意清空设备。", "ready");
+    announce("available", "ready");
     return;
   }
-  announce("正在加载浏览器安装组件，不会打开串口。", "loading");
+  announce("loading", "loading");
   try {
     if (!modulePromise) {
       modulePromise = import(installerModule).catch(error => {
@@ -135,10 +201,10 @@ consent.addEventListener("change", async () => {
     if (!consent.checked) return;
     button.disabled = false;
     host.hidden = false;
-    announce("准备就绪。点击「网页刷机」选择设备串口。", "ready");
+    announce("ready", "ready");
   } catch {
     consent.checked = false;
-    announce("无法加载浏览器安装组件，请检查网络后再试，或使用 USB 命令行方式。", "error");
+    announce("component", "error");
   }
 });
 // BFCache can restore a checked checkbox. Always require fresh consent before any picker.
